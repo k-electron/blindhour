@@ -167,7 +167,7 @@ export class Markers {
       const z = c.z + rz * hw * side;
       const y = this.groundAt(world, x, z, c.y + 2);
       this.put(this.bars, x, y + 2.6, z, 0, c.heading, last ? 0.45 : 0.22, 5.2, last ? 0.45 : 0.22, hex, alpha);
-      this.beacon(x, y, z, hex, last ? 0.9 : 0.25, alpha * (last ? 0.7 : 0.16));
+      this.beacon(x, y, z, hex, last ? 0.6 : 0.25, alpha * (last ? 0.35 : 0.16));
     }
     // the finish flies the chequers, overhead and across the road, however far off it still is
     if (last) this.signs.chequer(c.x, c.y + 6.35, c.z, c.heading, hw * 2, 1.7, 0.2);

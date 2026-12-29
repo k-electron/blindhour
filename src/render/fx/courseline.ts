@@ -39,7 +39,7 @@ const BEHIND = 14;
 const ROWS = 128;
 /** Half widths: the race line, and the quieter free-roam directions. */
 const RACE_HALF = 2;
-const GPS_HALF = 0.9;
+const GPS_HALF = 1.25;
 
 const CYAN = new Color(0x36e0ff);
 const AMBER = new Color(0xffb057);

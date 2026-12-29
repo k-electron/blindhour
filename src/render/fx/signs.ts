@@ -7,12 +7,15 @@
 import {
   abs,
   attribute,
+  cameraPosition,
   float,
   fract,
+  length,
   max,
   min,
   mix,
   normalGeometry,
+  positionWorld,
   smoothstep,
   step,
   type uniform,
@@ -33,11 +36,14 @@ const BEHIND = 25;
 /** Barricades are solid whichever way you meet them, so they go by plain distance. */
 const BARRIER_RANGE = 420;
 
-const BOARD_W = 2.8;
-const BOARD_H = 2.6;
-/** Underside of a corner board: clear of the barricade that may stand in front of it. */
-const BOARD_Y = 1.65;
-const BOARD_PITCH = 3.15;
+const BOARD_W = 4.3;
+const BOARD_H = 3.9;
+/** The size the chevron is drawn at, whatever the board measures. */
+const FACE_W = 2.8;
+const FACE_H = 2.6;
+/** Underside of a corner board: high enough that the chevrons show over car roofs and vans. */
+const BOARD_Y = 2.2;
+const BOARD_PITCH = 4.65;
 const WALL_H = 1.3;
 /** Metres out from (or back towards) the course to try when a board does not fit. */
 const NUDGES = [0, -0.8, 0.8, -1.6, 1.6, -2.4, 2.4, -3.2, 3.5, 4.5, 5.5];
@@ -103,19 +109,18 @@ function material(time: Clock): MeshBasicNodeMaterial {
   const metal = vec3(0.028, 0.032, 0.046).mul(shade);
 
   // ---- corner board: a fat chevron on black, with a light running through the row
-  const X = u.x.sub(0.5).mul(BOARD_W).mul(st.y);
-  const Y = abs(u.y.sub(0.5)).mul(BOARD_H);
+  const X = u.x.sub(0.5).mul(FACE_W).mul(st.y);
+  const Y = abs(u.y.sub(0.5)).mul(FACE_H);
   const a = X.add(Y.mul(0.85));
   const chevron = smoothstep(-0.46, -0.42, a)
     .mul(smoothstep(0.6, 0.56, a))
     .mul(smoothstep(1.03, 0.99, Y));
-  const frame = max(
-    step(float(BOARD_W / 2 - 0.12), abs(u.x.sub(0.5)).mul(BOARD_W)),
-    step(float(BOARD_H / 2 - 0.12), Y),
-  );
+  const frame = max(step(float(FACE_W / 2 - 0.12), abs(u.x.sub(0.5)).mul(FACE_W)), step(float(FACE_H / 2 - 0.12), Y));
   const wave = max(float(0), float(1).sub(fract(time.mul(1.5).sub(st.z)).mul(2.4)));
-  const lit = mix(vec3(0.3, 0.95, 1.15), vec3(1.9, 2.5, 2.7), wave.mul(wave));
-  const boardFace = mix(mix(vec3(0.003, 0.006, 0.012), vec3(0.04, 0.36, 0.46), frame), lit, chevron);
+  // soft beside the car, hard enough to carry from a couple of hundred metres
+  const carry = mix(float(0.75), float(2.3), smoothstep(40, 170, length(positionWorld.sub(cameraPosition))));
+  const lit = mix(vec3(0.33, 0.95, 1.12), vec3(1.6, 2.1, 2.3), wave.mul(wave)).mul(carry);
+  const boardFace = mix(mix(vec3(0.003, 0.006, 0.012), vec3(0.04, 0.36, 0.46).mul(carry), frame), lit, chevron);
   const board = mix(metal, boardFace, front);
 
   // ---- barricade: hazard stripes on a concrete foot, an amber rail on top
@@ -257,7 +262,7 @@ export class Signs {
       for (let k = 0; k < this.turns.length && !g.covered; k++) {
         const t = this.turns[k];
         const d = along(t.s);
-        if (d > -BEHIND && d < AHEAD) g.covered = this.near(t, g.x, g.z, 6.5);
+        if (d > -BEHIND && d < AHEAD) g.covered = this.near(t, g.x, g.z, 8);
       }
       for (let k = 0; k < g.pieces.length; k++) this.write(g.pieces[k]);
       if (!g.covered) for (let k = 0; k < g.panels.length; k++) this.write(g.panels[k]);
@@ -272,7 +277,7 @@ export class Signs {
       const g = this.turns[i];
       // one set of boards per corner: the one that comes first
       if (Number.isNaN(g.d) || this.doubled(this.turns, i, 18)) continue;
-      const grow = 1 + 0.6 * smooth(60, 190, Math.sqrt((g.x - px) ** 2 + (g.z - pz) ** 2));
+      const grow = 1 + 0.45 * smooth(70, 200, Math.sqrt((g.x - px) ** 2 + (g.z - pz) ** 2));
       for (let k = 0; k < g.pieces.length; k++) this.write(g.pieces[k], grow);
     }
   }
@@ -341,7 +346,7 @@ export class Signs {
     const g: Group = { s: t.s, x: t.x, z: t.z, pieces: [], panels: [], d: 0, covered: false };
     const side = t.angle > 0 ? 1 : -1;
     const sharp = Math.abs(t.angle);
-    const n = sharp > 2.1 ? 6 : sharp > 1.2 ? 5 : sharp > 0.75 ? 4 : 3;
+    const n = sharp > 2.1 ? 5 : sharp > 0.95 ? 4 : 3;
     const out = t.heading - t.angle;
     const before = this.lane(route, world, t.s - 24, t.y, t.heading, t.width);
     const c1x = before.x;
@@ -352,7 +357,7 @@ export class Signs {
     if (!straightIn || !after.true) {
       // a long bend: evenly round the outside of it
       for (let i = 0; i < n; i++) {
-        const at = t.s - 10 + (i - (n - 1) / 2) * 8 + 8;
+        const at = t.s - 2 + (i - (n - 1) / 2) * 9;
         const a = this.at(route, at - 4);
         const ax = a.x;
         const az = a.z;
@@ -458,10 +463,10 @@ export class Signs {
     }
     const rx = Math.cos(heading);
     const rz = -Math.sin(heading);
-    for (const leg of [-1.05, 1.05]) {
+    for (const leg of [-1.6, 1.6]) {
       const px = x + rx * leg - nx * 0.12;
       const pz = z + rz * leg - nz * 0.12;
-      g.pieces.push(piece(px, y - foot, pz, heading, 0.18, BOARD_Y + foot + 0.2, 0.18, STYLE.post));
+      g.pieces.push(piece(px, y - foot, pz, heading, 0.26, BOARD_Y + foot + 0.2, 0.26, STYLE.post));
     }
     g.pieces.push(piece(x, y + BOARD_Y, z, heading, BOARD_W, BOARD_H, 0.22, STYLE.chevron, dir, phase));
   }
