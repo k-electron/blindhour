@@ -1041,7 +1041,7 @@
   display: none;
 }
 .hud.nolesson .tutorial,
-.dev-touch .tutorial:has(~ .call),
+.hud .tutorial:has(~ .call),
 .dev-touch .tutorial:has(~ .toasts .toast) {
   display: none;
 }
