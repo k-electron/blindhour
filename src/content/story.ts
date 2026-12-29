@@ -867,7 +867,7 @@ export const BEATS: StoryBeat[] = [
     ['hush', 'thing about the student.'],
     ['hush', 'it can only drive what it has seen. her lines. yours.'],
     ['hush', 'every best run you have done, it has. it will use your best one against you.'],
-    ['hush', 'so you have to be better than your best. sorry. that is the maths.'],
+    ['hush', 'so you have to be better than your best. sorry. that is the math.'],
     ['hush', 'also eat something.'],
   ]),
   beat('b6_voice', 6, 'call', 'Incoming: Wick', { chapterWins: 2, beats: ['b6_plan'] }, [
@@ -1150,7 +1150,7 @@ export const WICK_TAPES: Array<{ id: string; title: string; lines: DialogueLine[
   tape(
     3,
     'Mrs. Oda',
-    "Lifted for the cart again. Cinder corner. Mrs. Oda doesn't even look up any more.",
+    "Lifted for the cart again. Cinder corner. Mrs. Oda doesn't even look up anymore.",
     "Costs me a quarter of a second. She's worth about a second and a half.",
   ),
   tape(

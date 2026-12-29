@@ -7,3 +7,5 @@
 | Engine, tyre, weather, siren, impact and interface sounds, synthesized at run time by `src/audio/` | Blindhour project | MIT | Made here |
 | Barlow Condensed and Barlow Semi Condensed fonts (`public/fonts/`, latin subset) | The Barlow Project Authors (Jeremy Tribby) | SIL OFL 1.1 | [github.com/jpt/barlow](https://github.com/jpt/barlow) |
 | Emblem, wordmark, interface icons and app icons (`src/ui/`, `public/icons/`) | Blindhour project | MIT | made here |
+| Character voices (`public/voice/`), synthesized from the game script with Kokoro-82M by `tools/voice/` | hexgrad (model), Blindhour project (script and audio) | Apache-2.0 (model) | https://huggingface.co/hexgrad/Kokoro-82M |
+| kokoro-onnx, runs the voice model when generating audio; not shipped | thewh1teagle | MIT | https://github.com/thewh1teagle/kokoro-onnx |
