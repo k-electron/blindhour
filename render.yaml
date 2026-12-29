@@ -1,6 +1,6 @@
 # Render Blueprint. Static site: build on main only when shipped files change.
 previews:
-  generation: 'off'
+  generation: "off"
 
 services:
   - type: web
@@ -12,9 +12,9 @@ services:
     staticPublishPath: dist
     envVars:
       - key: NODE_VERSION
-        value: '26'
+        value: "26"
       - key: SKIP_INSTALL_DEPS
-        value: 'true'
+        value: "true"
     buildFilter:
       paths:
         - src/**
