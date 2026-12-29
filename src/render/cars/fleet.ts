@@ -168,6 +168,7 @@ export class Fleet {
   private readonly heroWheels: MatrixPool[] = [];
   private calipers: MatrixPool | null = null;
   private frameNo = 0;
+  private readonly eye = new Vector3();
   /** Showroom: parked car, no road lights or driving effects. */
   private still = false;
 
@@ -471,6 +472,15 @@ export class Fleet {
     }
   }
 
+  /** A beam is a shell of light: from inside it the whole frame turns to milk. */
+  private inBeam(p: CarPose): boolean {
+    const dx = this.eye.x - p.x;
+    const dz = this.eye.z - p.z;
+    const along = dx * Math.sin(p.heading) + dz * Math.cos(p.heading) - p.kind.hz;
+    const side = Math.abs(dx * Math.cos(p.heading) - dz * Math.sin(p.heading));
+    return along > -2 && along < 18 && side < 2.5 + Math.max(0, along) * 0.3 && this.eye.y - p.y < 4;
+  }
+
   private carLights(p: CarPose, frame: RenderFrame, look: CarLook, night: number, hazy: number): void {
     const agent = p.agent as Agent;
     const car = agent.car;
@@ -519,7 +529,7 @@ export class Fleet {
         const t = this.v.copy(k.tails[i]).applyMatrix4(this.root);
         L.glare(t.x, t.y, t.z, 0.75 + brake * 0.55, 1, 0.04, 0.07, 0.3 * night + brake * 0.65, -fx, 0, -fz, 1);
       }
-      if (p.near && night > 0.05) {
+      if (p.near && night > 0.05 && !this.inBeam(p)) {
         for (let i = 0; i < k.heads.length; i++) {
           const h = k.heads[i];
           this.e.set(0.055, 0, 0);
@@ -543,7 +553,7 @@ export class Fleet {
         const q = this.v.copy(k.bars[i]).applyMatrix4(this.root);
         const red = i === 0;
         const on = red ? r : b;
-        L.glare(q.x, q.y, q.z, 3.4, red ? 1 : 0.1, red ? 0.05 : 0.25, red ? 0.05 : 1, on * 0.75);
+        L.glare(q.x, q.y, q.z, 2.4, red ? 1 : 0.1, red ? 0.05 : 0.25, red ? 0.05 : 1, on * 0.55);
       }
     }
   }
@@ -623,6 +633,7 @@ export class Fleet {
     showroom = false,
   ): void {
     this.still = showroom;
+    this.eye.copy(eye);
     this.uniforms.time.value = frame.time;
     for (const b of this.near.values()) b.begin();
     for (const b of this.far.values()) b.begin();

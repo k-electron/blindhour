@@ -150,7 +150,9 @@ function glareMaterial(): MeshBasicNodeMaterial {
   const view = cameraViewMatrix.mul(vec4(p.xyz, 1));
   // pulled toward the eye so the lamp body does not clip the halo
   const pulled = vec4(view.xyz.mul(0.985), 1);
-  mat.vertexNode = cameraProjectionMatrix.mul(pulled.add(vec4(positionGeometry.xy.mul(p.w).mul(vis), 0, 0)));
+  // never more than a tenth of the distance across, or a lamp beside the camera floods the frame
+  const size = p.w.min(view.z.negate().mul(0.1).max(0));
+  mat.vertexNode = cameraProjectionMatrix.mul(pulled.add(vec4(positionGeometry.xy.mul(size).mul(vis), 0, 0)));
   const r = length(uv().sub(0.5).mul(2));
   const glow = max(float(1).sub(r), 0)
     .pow(3)
