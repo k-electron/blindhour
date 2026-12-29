@@ -1,6 +1,7 @@
 /** Key caps and controller buttons for whatever the player is holding. */
 import type { JSX } from 'preact';
 import { type Action, bindingCode, bindingLabel, codeName, type Device, padStyle } from './bindings';
+import { useUi } from './ctx';
 
 const PS_SHAPES: Record<string, JSX.Element> = {
   Pad0: <path d="M7 7L17 17M17 7L7 17" />,
@@ -37,7 +38,9 @@ export function KeyGlyph({
   dev: Device;
   bindings: Record<string, string[]>;
 }) {
-  if (dev === 'touch') return <span class="glyph glyph-touch">{bindingLabel(bindings, action, dev)}</span>;
+  const auto = useUi().store.settings.value.autoThrottle && action === 'throttle';
+  if (dev === 'touch')
+    return <span class="glyph glyph-touch">{auto ? 'AUTOMATIC' : bindingLabel(bindings, action, dev)}</span>;
   const code = bindingCode(bindings, action, dev);
   if (!code) return <span class="glyph">Not set</span>;
   return <CodeGlyph code={code} />;

@@ -84,12 +84,16 @@ export function Call() {
   );
 }
 
+const AUTO_GAS_LESSON = 'Your car speeds up by itself. Press **BRAKE** to slow down.';
+
 export function Tutorial() {
   const { store } = useUi();
   const t = store.tutorial.value;
   const dev = store.inputKind.value;
   if (!t) return null;
-  const text = dev === 'touch' ? t.touchText : dev === 'gamepad' ? t.padText : t.text;
+  let text = dev === 'touch' ? t.touchText : dev === 'gamepad' ? t.padText : t.text;
+  // With auto-throttle there is no gas button to hold.
+  if (dev === 'touch' && t.goal === 'throttle' && store.settings.value.autoThrottle) text = AUTO_GAS_LESSON;
   return (
     <div class="tutorial" key={t.id} role="status">
       <p class="eyebrow">Lesson</p>
