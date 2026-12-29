@@ -7,6 +7,7 @@ import { beam, box, Geo, quad, type V3 } from './geo';
 import type { Emitter } from './lights';
 import { MODE } from './materials';
 import { paint } from './roads';
+import { parkedCar } from './street';
 import type { Sign } from './textures';
 
 export const facadeGeo = () => new Geo({ aUv: 4, aStyle: 4, aWin: 2, color: 3 });
@@ -727,6 +728,19 @@ function houseFront(world: World, b: Building, h: House, front: number, ground: 
     const y = (o: number) => world.terrain(X(u, o), Z(u, o)) + 0.05;
     const at = (s: number, o: number): V3 => [X(u + s, o), y(o), Z(u + s, o)];
     quad(f, at(-w, 0), at(-w, len), at(w, len), at(w, 0), pave);
+    // somebody is home
+    if (garage && yard > 5.2 && (b.seed >>> 9) % 2) {
+      const o = 2.6;
+      parkedCar(
+        f,
+        X(u, o),
+        world.terrain(X(u, o), Z(u, o)),
+        Z(u, o),
+        rot + Math.PI,
+        (b.seed >>> 11) % 2,
+        ((b.seed >>> 13) % 97) / 97,
+      );
+    }
   }
   if (!h.fence) return;
   // down both sides and across the back

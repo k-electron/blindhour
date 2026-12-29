@@ -2,6 +2,7 @@
 import type { Wall, World } from '../contracts/world';
 import { CHUNK, WORLD_HALF } from '../contracts/world';
 import { rng } from '../core/rng';
+import { setDressing } from './dressing';
 import { buildFeatures } from './features';
 import { cellIndex, GN, GridBuilder } from './grid';
 import { buildRoads, districtAt } from './layout';
@@ -34,7 +35,7 @@ export function createWorld(seed = 1): World {
   terrain.carve(edges, nodes);
   terrain.paintSurfaces();
   const roads = new RoadIndex(edges, nodes, terrain);
-  const { buildings, props, breakers, pois, walls } = buildFeatures({
+  const { buildings, props, breakers, pois, walls, dressing } = buildFeatures({
     seed,
     nodes,
     edges,
@@ -149,5 +150,6 @@ export function createWorld(seed = 1): World {
       return chunks[cz * chunkCount + cx];
     },
   };
+  setDressing(world, dressing);
   return world;
 }

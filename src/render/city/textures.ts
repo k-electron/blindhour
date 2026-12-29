@@ -149,14 +149,14 @@ const TALL: Array<[string, number, Style]> = [
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const CONDENSED = '"Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", Impact, sans-serif';
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return [c, c.getContext('2d') as CanvasRenderingContext2D];
 }
 
-function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
+export function canvasTexture(c: HTMLCanvasElement): CanvasTexture {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;

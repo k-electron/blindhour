@@ -51,6 +51,7 @@ import { buildRoadside, planRoadside } from './roadside';
 import type { Shared } from './shading';
 import { halos, landmarks, skyline } from './skyline';
 import { GRID, maskData, maskTexture, U } from './state';
+import { buildStreet, planStreet } from './street';
 import { groundGeo, seaPlane, Terrain } from './terrain';
 import { adAtlas, detailTexture, signAtlas, stencilAtlas } from './textures';
 import type { N } from './tsl';
@@ -235,7 +236,10 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   const roadside = planRoadside(world, net);
   haloList.push(...roadside.halos);
   for (const e of roadside.emitters) field.add(e);
-  group.add(breakers.group);
+  const street = planStreet(world, shared, mats.furniture, keyOf);
+  haloList.push(...street.halos);
+  for (const e of street.emitters) field.add(e);
+  group.add(street.group, breakers.group);
   group.add(landmarks(world, net, mats.furniture, haloList));
 
   const halo = halos(haloList, mats.halo);
@@ -310,6 +314,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       if (beside) buildRoadside(beside, deck);
       yield;
     }
+    const kerb = street.chunks.get(key);
+    if (kerb) buildStreet(kerb, deck);
+    yield;
     for (const id of cell.nodes) {
       net.node(id, road);
       yield;
@@ -488,6 +495,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       work(missing(Math.min(1, config.radius - 1), true) ? CATCH_UP : BUDGET);
       if (propsDirty) refill();
       props.update(dt);
+      street.update(x, camera.position.y - 2.5, z, dt);
       breakers.update(dt, camera.position.x, camera.position.z);
       field.stream(camera.position.x, camera.position.z, 1);
       field.select(camera, config.reflections, 1);

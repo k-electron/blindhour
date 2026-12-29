@@ -14,6 +14,7 @@ import type {
 } from '../contracts/world';
 import { CHUNK, WORLD_HALF } from '../contracts/world';
 import { pick, type Rng, range, rng } from '../core/rng';
+import { type Dressing, dress } from './dressing';
 import { coastDistance, districtAt } from './layout';
 import type { RoadIndex } from './query';
 import { noise, type Terrain } from './terrain';
@@ -24,6 +25,7 @@ export interface Features {
   breakers: PursuitBreaker[];
   pois: Poi[];
   walls: Wall[];
+  dressing: Dressing;
 }
 
 export interface FeatureInput {
@@ -1176,6 +1178,35 @@ export function buildFeatures(input: FeatureInput): Features {
     }
   }
 
+  // ---- parked cars and market stalls, last so they fit round everything else ----
+  const dressing = dress({
+    seed,
+    edges,
+    nodes,
+    district: districtAt,
+    ground: (x, z) => terrain.height(x, z),
+    free(x, z, h, long, wide) {
+      if (isReserved(x, z, 6)) return false;
+      const fx = Math.sin(h);
+      const fz = Math.cos(h);
+      for (let a = -1; a <= 1; a++) {
+        for (let b = -1; b <= 1; b += 2) {
+          const px = x + fx * a * long - fz * b * wide;
+          const pz = z + fz * a * long + fx * b * wide;
+          if (roads.clearance(px, pz) < 0.3) return false;
+          if (builtGrid.some(px, pz, 2, (id) => footprintDistance(buildings[id], px, pz) < 0.3)) return false;
+        }
+      }
+      return !solidGrid.some(x, z, long + 3, (id) => {
+        const p = props[id];
+        const u = (p.x - x) * fx + (p.z - z) * fz;
+        const v = (p.z - z) * fx - (p.x - x) * fz;
+        return Math.abs(u) < long + p.radius + 0.15 && Math.abs(v) < wide + p.radius + 0.15;
+      });
+    },
+    wall: (ax, az, bx, bz, yMin, yMax) => wall(ax, az, bx, bz, yMin, yMax, 'barrier'),
+  });
+
   // ---- building walls ----
   for (const b of buildings) {
     const c = Math.cos(b.rot);
@@ -1189,5 +1220,5 @@ export function buildFeatures(input: FeatureInput): Features {
     for (let k = 0; k < 4; k++) wall(x[k], z[k], x[(k + 1) % 4], z[(k + 1) % 4], b.y - 1, b.y + b.h, 'building');
   }
 
-  return { buildings, props, breakers, pois, walls };
+  return { buildings, props, breakers, pois, walls, dressing };
 }
