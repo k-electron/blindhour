@@ -499,7 +499,11 @@ export class Game implements GameActions {
     const count = (k: Poi['kind']) => {
       let n = 0;
       let all = 0;
-      for (const p of this.world.pois) if (p.kind === k) all++, s.found.includes(p.id) && n++;
+      for (const p of this.world.pois) {
+        if (p.kind !== k) continue;
+        all++;
+        if (s.found.includes(p.id)) n++;
+      }
       return [n, all] as const;
     };
     if (poi.kind === 'shard') {
