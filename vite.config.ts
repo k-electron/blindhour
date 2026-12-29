@@ -1,10 +1,8 @@
-import preact from '@preact/preset-vite';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   plugins: [
-    preact(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -23,7 +21,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,glb,ktx2,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,glb,ktx2,wasm,json}'],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         runtimeCaching: [
           {

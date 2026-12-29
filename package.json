@@ -16,7 +16,6 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "1.63.0",
-    "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@webgpu/types": "^0.1.74",
@@ -36,5 +35,11 @@
     "play": "vitest run --config vitest.play.config.ts",
     "e2e": "playwright test --trace off",
     "check": "pnpm typecheck && pnpm lint && pnpm test"
+  },
+  "pnpm": {
+    "overrides": {
+      "workbox-build>glob": "^13.0.7",
+      "glob>minimatch": "^11.0.8"
+    }
   }
 }
