@@ -339,7 +339,7 @@ class BlindhourRenderer implements GameRenderer {
       this.stream(player);
     }
     const night = showroom ? 1 : LOOK[this.time].night;
-    const lod = TIERS[this.tier].lodDistance;
+    const { lodDistance: lod, drawDistance: reach } = TIERS[this.tier];
     const hazy = this.weather === 'clear' ? 0 : 1;
 
     if (showroom) {
@@ -362,7 +362,7 @@ class BlindhourRenderer implements GameRenderer {
     this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.viewProj, camera.coordinateSystem);
     fleet.uniforms.wet.value = damp(fleet.uniforms.wet.value, showroom ? 0.3 : this.fx.rainAmount, 1, dt);
-    fleet.draw(frame, this.frustum, camera.position, lod, night, hazy, showroom);
+    fleet.draw(frame, this.frustum, camera.position, lod, reach, night, hazy, showroom);
     if (!showroom) this.fx.update(frame, fleet, this.world, this.camVel, camera.position);
     fleet.lights.commit();
     this.reflect(player);

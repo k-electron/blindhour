@@ -628,6 +628,7 @@ export class Fleet {
     frustum: Frustum,
     eye: Vector3,
     lod: number,
+    reach: number,
     night: number,
     hazy: number,
     showroom = false,
@@ -659,7 +660,7 @@ export class Fleet {
         eye.y < p.y + p.kind.height + 0.6 &&
         Math.abs(dx * Math.sin(p.heading) + dz * Math.cos(p.heading)) < p.kind.hz + 0.9 &&
         Math.abs(dx * Math.cos(p.heading) - dz * Math.sin(p.heading)) < p.kind.hx + 0.7;
-      p.visible = isPlayer || (!swallowing && frustum.intersectsSphere(this.sphere));
+      p.visible = isPlayer || (!swallowing && p.dist < reach && frustum.intersectsSphere(this.sphere));
       p.near = isPlayer || p.dist < lod;
       const look = this.lookFor(p, frame);
       const paint = this.paintOf(p, frame, look);

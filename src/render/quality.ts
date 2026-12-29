@@ -12,6 +12,8 @@ export interface TierConfig {
   aa: 'none' | 'fxaa' | 'smaa';
   /** Metres beyond which cars draw as LOD1. */
   lodDistance: number;
+  /** Metres beyond which other cars are not drawn at all. */
+  drawDistance: number;
   /** Cube camera resolution for the player's paint; 0 uses the city environment. */
   reflections: number;
   /** Real scene lights (player headlight, police splash). */
@@ -33,7 +35,8 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloom: true,
     bloomScale: 0.25,
     aa: 'fxaa',
-    lodDistance: 22,
+    lodDistance: 12,
+    drawDistance: 180,
     reflections: 0,
     headlight: false,
     policeLights: 0,
@@ -49,7 +52,8 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloom: true,
     bloomScale: 0.4,
     aa: 'fxaa',
-    lodDistance: 40,
+    lodDistance: 30,
+    drawDistance: 300,
     reflections: 0,
     headlight: true,
     policeLights: 2,
@@ -65,7 +69,8 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloom: true,
     bloomScale: 0.5,
     aa: 'smaa',
-    lodDistance: 55,
+    lodDistance: 38,
+    drawDistance: 420,
     reflections: 128,
     headlight: true,
     policeLights: 2,
@@ -81,7 +86,8 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloom: true,
     bloomScale: 0.5,
     aa: 'smaa',
-    lodDistance: 80,
+    lodDistance: 60,
+    drawDistance: 600,
     reflections: 256,
     headlight: true,
     policeLights: 2,
