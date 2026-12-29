@@ -107,7 +107,7 @@ export function Title() {
           </Btn>
         </nav>
       </div>
-      <Hints />
+      <Hints back={false} />
     </section>
   );
 }

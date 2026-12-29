@@ -47,7 +47,15 @@ export function Btn({
   );
 }
 
-export function Hints({ extra, tabs }: { extra?: Array<[pad: string, key: string, text: string]>; tabs?: boolean }) {
+export function Hints({
+  extra,
+  tabs,
+  back = true,
+}: {
+  extra?: Array<[pad: string, key: string, text: string]>;
+  tabs?: boolean;
+  back?: boolean;
+}) {
   const { store } = useUi();
   const dev = store.inputKind.value;
   if (dev === 'touch') return null;
@@ -57,9 +65,11 @@ export function Hints({ extra, tabs }: { extra?: Array<[pad: string, key: string
       <span>
         <CodeGlyph code={pad ? 'Pad0' : 'Enter'} /> Select
       </span>
-      <span>
-        <CodeGlyph code={pad ? 'Pad1' : 'Escape'} /> Back
-      </span>
+      {back && (
+        <span>
+          <CodeGlyph code={pad ? 'Pad1' : 'Escape'} /> Back
+        </span>
+      )}
       {tabs && (
         <span>
           <CodeGlyph code={pad ? 'Pad4' : 'KeyQ'} />

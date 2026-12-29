@@ -125,6 +125,10 @@ const KEY_NAMES: Record<string, string> = {
   ArrowDown: 'Down',
   ArrowLeft: 'Left',
   ArrowRight: 'Right',
+  Equal: '+',
+  Minus: '-',
+  NumpadAdd: 'Num +',
+  NumpadSubtract: 'Num -',
 };
 
 const PAD_XBOX = [

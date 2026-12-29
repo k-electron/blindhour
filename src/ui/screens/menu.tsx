@@ -365,10 +365,11 @@ function Controls({ capture }: { capture: { current: ((code: string) => boolean)
           title="Already in use"
           body={
             <>
-              <CodeGlyph code={clash.code} /> is used by <b>{ACTION_NAMES[clash.other]}</b>. Swap the two controls?
+              <CodeGlyph code={clash.code} /> already does <b>{ACTION_NAMES[clash.other]}</b>. Use it for{' '}
+              <b>{ACTION_NAMES[clash.action]}</b> instead?
             </>
           }
-          yes="Swap"
+          yes="Use it here"
           no="Cancel"
           onYes={() => {
             const { action, other, code } = clash;
