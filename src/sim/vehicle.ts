@@ -455,6 +455,8 @@ export function stepCar(car: CarState, input: CarInput, env: { world: World; wet
       const use = unit(Math.abs(car.yawRate * u) / aLat);
       resist += HANDLING.cornerScrub * use * use;
     }
+    // handbrake at a standstill holds the car, so the engine can be revved on the grid
+    if (handbrake && !reverse && Math.abs(u) < 1.5) drive = 0;
     u += (drive + gradeAccel) * dt;
     u = moveTowards(u, 0, resist * dt);
     if (Math.abs(u) < 0.35 && drive === 0 && Math.abs(gradeAccel) < 2) u = 0;
