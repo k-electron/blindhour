@@ -64,9 +64,9 @@ export function createScore(ctx: Ctx) {
 
     if (car.drifting && !car.airborne && v > 8) {
       held += dt;
-      grace = 1.2;
+      grace = 2;
       drift.mult = Math.min(5, 1 + Math.floor(held / 1.6));
-      drift.points += Math.min(0.8, Math.abs(car.slip)) * v * dt * 9 * drift.mult;
+      drift.points += Math.min(0.8, Math.abs(car.slip)) * v * dt * 12 * drift.mult;
     } else if (drift.points > 0) {
       grace -= dt;
       if (grace <= 0) {

@@ -35,6 +35,20 @@ export interface Projection {
 }
 export const newProjection = (): Projection => ({ i: 0, s: 0, lateral: 0, d2: 0 });
 
+/** Stretch of the course a projection may land in: courses overlap themselves, progress does not. */
+export interface Stretch {
+  from: number;
+  span: number;
+}
+export const newStretch = (): Stretch => ({ from: 0, span: Number.POSITIVE_INFINITY });
+
+function allowed(route: Route, i: number, stretch: Stretch): boolean {
+  if (stretch.span >= route.length) return true;
+  let d = (route.cum[i] as number) - stretch.from;
+  if (route.closed) d = ((d % route.length) + route.length) % route.length;
+  return d >= 0 && d <= stretch.span;
+}
+
 function testSegment(route: Route, i: number, x: number, z: number, out: Projection): void {
   const p = route.pts;
   const a = i * 3;
@@ -56,21 +70,33 @@ function testSegment(route: Route, i: number, x: number, z: number, out: Project
   out.lateral = (-ex * dz + ez * dx) / len;
 }
 
-/** Closest point on the route near segment `hint`. Pass hint < 0 to search everything. */
-export function project(route: Route, x: number, z: number, hint: number, out: Projection): Projection {
+function search(route: Route, x: number, z: number, from: number, to: number, s: Stretch, out: Projection): void {
   const segs = route.cum.length - 1;
+  for (let k = from; k <= to; k++) {
+    let i = k;
+    if (route.closed) i = ((i % segs) + segs) % segs;
+    else if (i < 0 || i >= segs) continue;
+    if (allowed(route, i, s)) testSegment(route, i, x, z, out);
+  }
+}
+
+const EVERYWHERE = newStretch();
+
+/** Closest point on the route near segment `hint`, kept inside `stretch`. */
+export function project(
+  route: Route,
+  x: number,
+  z: number,
+  hint: number,
+  out: Projection,
+  stretch: Stretch = EVERYWHERE,
+): Projection {
   out.d2 = Number.POSITIVE_INFINITY;
   if (hint >= 0) {
-    for (let k = -4; k <= 14; k++) {
-      let i = hint + k;
-      if (route.closed) i = ((i % segs) + segs) % segs;
-      else if (i < 0 || i >= segs) continue;
-      testSegment(route, i, x, z, out);
-    }
-    // Only search the whole course when well away from where we were.
+    search(route, x, z, hint - 4, hint + 14, stretch, out);
     if (out.d2 < 30 * 30) return out;
   }
-  for (let i = 0; i < segs; i++) testSegment(route, i, x, z, out);
+  search(route, x, z, 0, route.cum.length - 2, stretch, out);
   return out;
 }
 

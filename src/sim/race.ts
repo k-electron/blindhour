@@ -8,7 +8,7 @@ import type { createRecorder } from './ghost';
 import type { Police } from './police';
 import type { Rival, Rivals } from './rivals';
 import { newPose } from './roadnet';
-import { analyse, newProjection, project, sampleRoute, widthAt, wrapS } from './route';
+import { analyse, newProjection, newStretch, project, sampleRoute, widthAt, wrapS } from './route';
 import type { Score } from './score';
 
 export interface EventOpts {
@@ -57,6 +57,7 @@ export function createRace(
   let eliminations = 0;
   let health = 100;
   const spot = { x: 0, y: 0, z: 0, h: 0 };
+  const playerStretch = newStretch();
 
   const run = () => ctx.state.run;
   const me = () => entries[0] as Entry;
@@ -152,6 +153,12 @@ export function createRace(
     const count = list.length + 1;
     sampleRoute(route, 10, pose);
     clearTraffic(pose.x, pose.z, 160);
+    // A drag strip is closed: nothing may be sitting further down it.
+    if (drag)
+      for (let s = 60; s < route.length + 60; s += 60) {
+        sampleRoute(route, s, pose);
+        clearTraffic(pose.x, pose.z, 45);
+      }
 
     const player = ctx.state.player;
     gridSpot(route, count - 1, count, drag);
@@ -206,6 +213,8 @@ export function createRace(
     };
     playerHint = 0;
     playerS = 0;
+    playerStretch.from = -40;
+    playerStretch.span = 260;
     wrongFor = 0;
     hold = 0;
     doneFor = 0;
@@ -347,7 +356,7 @@ export function createRace(
     r.phase = 'done';
     r.wrongWay = false;
     doneFor = 0;
-    for (const e of entries) if (e.rival) e.rival.done = true;
+    for (const e of entries) if (e.rival) retire(e.rival);
     ctx.emit({ t: 'event-end', result });
   }
 
@@ -360,6 +369,12 @@ export function createRace(
     entries.length = 0;
     order = [];
     leaveFor = 0;
+  }
+
+  /** Out of the running: free to drive on anywhere along the course. */
+  function retire(rv: Rival): void {
+    rv.done = true;
+    rv.stretch.span = Number.POSITIVE_INFINITY;
   }
 
   /** True while cars are held on the grid. */
@@ -431,7 +446,7 @@ export function createRace(
           p.finished = true;
           p.time = r.time;
           p.dist = L * Math.max(1, r.def.laps);
-          if (e.rival) e.rival.done = true;
+          if (e.rival) retire(e.rival);
         }
       }
       if (e === me()) r.nextCheckpoint = e.gate;
@@ -441,6 +456,9 @@ export function createRace(
     const next = gates[e.gate] as number;
     let rel = s - prev;
     if (closed) rel = ((((rel + L / 2) % L) + L) % L) - L / 2;
+    const stretch = e.rival ? e.rival.stretch : playerStretch;
+    stretch.from = prev - 40;
+    stretch.span = next - prev + 110;
     p.dist = (p.lap - 1) * L + prev + Math.max(-60, Math.min(rel, next - prev));
   }
 
@@ -466,7 +484,7 @@ export function createRace(
       finish(false);
       return;
     }
-    if (last.rival) last.rival.done = true;
+    if (last.rival) retire(last.rival);
     if (alive === 2) finish(false);
   }
 
@@ -475,7 +493,7 @@ export function createRace(
     const car = ctx.state.player.car;
     const mine = me().progress;
     recorder.sample(r.time, car);
-    project(r.route, car.x, car.z, playerHint, proj);
+    project(r.route, car.x, car.z, playerHint, proj, playerStretch);
     playerHint = proj.i;
     playerS = proj.s;
     const type = r.def.type;
@@ -493,6 +511,8 @@ export function createRace(
       const rv = e.rival as Rival;
       const c = rv.u.agent.car;
       if (rv.u.mode === 'off') continue;
+      // Knocked-out cars leave the course once they are out of sight.
+      if (e.progress.eliminated && ctx.tick % 30 === 11 && unseen(c.x, c.z)) setMode(rv.u, 'off');
       advance(e, c.x, c.z, rv.s, 0);
       if (type === 'drift' && c.drifting && !e.progress.finished)
         e.progress.score += Math.min(0.8, Math.abs(c.slip)) * c.speed * dt * 14;
@@ -530,6 +550,13 @@ export function createRace(
     if (r.timeLeft === 0) finish(true);
   }
 
+  function unseen(x: number, z: number): boolean {
+    const p = ctx.state.player.car;
+    const d2 = dist2(p.x, p.z, x, z);
+    const behind = (x - p.x) * Math.sin(p.heading) + (z - p.z) * Math.cos(p.heading) < -20;
+    return d2 > 140 * 140 || (behind && d2 > 50 * 50);
+  }
+
   function update(dt: number): void {
     const r = run();
     if (r) {
@@ -547,13 +574,10 @@ export function createRace(
     // Rivals drive off and vanish once nobody is looking.
     if (ctx.tick % 30 !== 11) return;
     leaveFor += 0.25;
-    const p = ctx.state.player.car;
     for (const rv of rivals.list) {
       if (rv.u.mode === 'off') continue;
       const c = rv.u.agent.car;
-      const d2 = dist2(p.x, p.z, c.x, c.z);
-      const behind = (c.x - p.x) * Math.sin(p.heading) + (c.z - p.z) * Math.cos(p.heading) < -20;
-      if (d2 > 140 * 140 || (behind && d2 > 50 * 50) || leaveFor > 30) setMode(rv.u, 'off');
+      if (unseen(c.x, c.z) || leaveFor > 30) setMode(rv.u, 'off');
       else if (rv.u.mode === 'drive') setMode(rv.u, 'loose');
     }
   }

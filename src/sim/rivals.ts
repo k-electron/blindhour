@@ -7,7 +7,16 @@ import { type Ctx, dist2, placeCar, setMode, type Unit } from './common';
 import { drive, hold, lateralGrip, newUnstick, type Unstick, unstick } from './driver';
 import { type GhostSample, sampleGhost } from './ghost';
 import { newPose } from './roadnet';
-import { newProjection, project, type RouteInfo, sampleRoute, speedProfile, widthAt } from './route';
+import {
+  newProjection,
+  newStretch,
+  project,
+  type RouteInfo,
+  type Stretch,
+  sampleRoute,
+  speedProfile,
+  widthAt,
+} from './route';
 
 export const RIVAL_MAX = 9;
 
@@ -35,6 +44,8 @@ export interface Rival {
   profile: Float32Array;
   hint: number;
   s: number;
+  /** Where on the course the race says this car is, set by the race from its gates. */
+  stretch: Stretch;
   /** Metres right of the route centreline. */
   lane: number;
   offLine: number;
@@ -64,6 +75,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     profile: new Float32Array(0),
     hint: 0,
     s: 0,
+    stretch: newStretch(),
     lane: 0,
     offLine: 0,
     avoid: 0,
@@ -109,7 +121,9 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
       car.spec.brake * 0.72 * r.who.brake,
       top,
     );
-    project(run.route, car.x, car.z, -1, proj);
+    r.stretch.from = -40;
+    r.stretch.span = 260;
+    project(run.route, car.x, car.z, -1, proj, r.stretch);
     r.hint = proj.i;
     r.s = proj.s;
     r.lane = proj.lateral;
@@ -209,7 +223,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
   function reset(r: Rival): void {
     const route = (info as RouteInfo).route;
     const car = r.u.agent.car;
-    sampleRoute(route, r.s + 3 + 14 * r.streak++, pose);
+    sampleRoute(route, r.s + 3 + 14 * Math.min(3, r.streak++), pose);
     const { damage, nitro } = car;
     placeCar(r.u.agent, car.spec, pose.x, pose.y, pose.z, pose.h, 10);
     car.damage = damage;
@@ -224,7 +238,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
   /** Projection onto the route, run every step for the car's own steering. */
   function locate(r: Rival): void {
     const car = r.u.agent.car;
-    project((info as RouteInfo).route, car.x, car.z, r.hint, proj);
+    project((info as RouteInfo).route, car.x, car.z, r.hint, proj, r.stretch);
     r.hint = proj.i;
     r.s = proj.s;
     r.lane = proj.lateral;
@@ -296,7 +310,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
       let gained = r.s - r.markS;
       if (route.closed && gained < -route.length / 2) gained += route.length;
       const nearEnd = !route.closed && r.s > route.length - 12;
-      project(route, car.x, car.z, r.hint, proj);
+      project(route, car.x, car.z, r.hint, proj, r.stretch);
       if ((gained < 6 && !nearEnd) || proj.d2 > 35 * 35) {
         r.jam += r.markT;
         const p = ctx.state.player.car;

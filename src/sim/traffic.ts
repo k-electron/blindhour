@@ -87,7 +87,7 @@ export function createLanes(ctx: Ctx) {
     const o = ctx.world.edges[l.next] as RoadEdge;
     const nodeId = l.dir === 1 ? e.b : e.a;
     const pad = ctx.world.nodes[nodeId]?.pad ?? 0;
-    lanePoint(e, l.dir, l.s, offsetOf(e, l.lane), pose);
+    lanePoint(e, l.dir, l.s, offsetOf(e, l.lane) + l.swerve, pose);
     l.exitS = turnRadius(o, pad);
     lanePoint(o, l.nextDir, l.exitS, offsetOf(o, l.lane), ahead);
     l.x0 = pose.x;
@@ -132,7 +132,7 @@ export function createLanes(ctx: Ctx) {
       h = Math.abs(dx) + Math.abs(dz) > 1e-4 ? Math.atan2(dx, dz) : car.heading;
     } else {
       const e = ctx.world.edges[l.edge] as RoadEdge;
-      lanePoint(e, l.dir, l.s, offsetOf(e, l.lane), pose);
+      lanePoint(e, l.dir, l.s, offsetOf(e, l.lane) + l.swerve, pose);
       x = pose.x;
       y = pose.y;
       z = pose.z;
@@ -166,6 +166,7 @@ export function createLanes(ctx: Ctx) {
     u.agent.car.braking = braking;
     u.agent.car.throttle = braking ? 0 : 0.35;
     l.stopped = l.v < 0.3 ? l.stopped + dt : 0;
+    l.swerve = moveTowards(l.swerve, l.swerveGoal, 1.6 * dt);
     let step = l.v * dt;
     if (l.turning) {
       l.t += step / l.len;
@@ -197,18 +198,42 @@ export function createLanes(ctx: Ctx) {
     const fx = Math.sin(car.heading);
     const fz = Math.cos(car.heading);
     const agents = ctx.state.agents;
+    // Waiting this long means a standoff: creep past cross traffic instead of locking the junction.
+    const fedUp = l.stopped > 6;
+    let near = Number.POSITIVE_INFINITY;
+    let detour = 0;
+    let detourFor = false;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
-      if (!a || !a.alive || a === u.agent) continue;
+      if (!a?.alive || a === u.agent) continue;
       const dx = a.car.x - car.x;
       const dz = a.car.z - car.z;
       const f = dx * fx + dz * fz;
-      if (f <= 0 || f > 45) continue;
-      if (Math.abs(dx * fz - dz * fx) > car.spec.hx + a.car.spec.hx + 0.5 || Math.abs(a.car.y - car.y) > 3) continue;
+      if (f <= 0 || f > 45 || Math.abs(a.car.y - car.y) > 3) continue;
+      const side = -dx * fz + dz * fx;
+      const width = car.spec.hx + a.car.spec.hx + 0.5;
+      // Keep watching a parked obstacle while alongside, so the car does not cut back into it.
+      const parked = Math.abs(a.car.speed) < 0.5 && (i === 0 || ctx.units[i - 1]?.mode !== 'lane');
+      if (parked && f < 14 && l.swerveGoal !== 0 && Math.abs(side - l.swerveGoal + l.swerve) < width + 0.5)
+        detourFor = true;
+      if (Math.abs(side) > width) continue;
+      if (parked && f < 16 && l.stopped > 2.5) {
+        const need = width + 0.4;
+        detour = side > 0 ? side - need : side + need;
+        continue;
+      }
+      if (fedUp && !parked && Math.sin(a.car.heading) * fx + Math.cos(a.car.heading) * fz < 0.5) continue;
       const gap = f - car.spec.hz - a.car.spec.hz - 2.5;
       const lead = Math.max(0, a.car.vx * fx + a.car.vz * fz);
-      want = Math.min(want, gap <= 0 ? 0 : lead + Math.sqrt(2 * 4 * gap));
+      const limit = gap <= 0 ? 0 : lead + Math.sqrt(2 * 4 * gap);
+      if (limit < near) near = limit;
     }
+    want = Math.min(want, near);
+    if (detour !== 0) {
+      const lw = laneWidth(e);
+      l.swerveGoal = clamp(l.swerve + detour, -lw * 2.2, lw * 0.9);
+    } else if (!detourFor) l.swerveGoal = 0;
+    if (l.swerve !== 0 || l.swerveGoal !== 0) want = Math.min(want, 5);
     if (!l.turning) {
       const nodeId = l.dir === 1 ? e.b : e.a;
       const node = ctx.world.nodes[nodeId];
@@ -230,10 +255,13 @@ export function createLanes(ctx: Ctx) {
           // Loose rule: a driver too close to stop just carries on.
           stop = !green && l.v * l.v < 2 * 7 * Math.max(line, 0.5) && l.node !== nodeId;
         }
-        if (!stop && d < 14) {
+        // Only the car that can actually go claims the junction, or a queued one would deadlock it.
+        const blocked = near < 1.5 && d > 1.5;
+        if (blocked && l.node === nodeId) release(u);
+        if (!stop && !blocked && d < 12) {
           const h = holder[nodeId] as number;
-          if (h >= 0 && h !== car.id && (until[nodeId] as number) > ctx.state.time) stop = true;
-          else {
+          if (!fedUp && h >= 0 && h !== car.id && (until[nodeId] as number) > ctx.state.time) stop = true;
+          else if (l.node !== nodeId || l.v > 0.3) {
             if (l.node !== nodeId) release(u);
             holder[nodeId] = car.id;
             until[nodeId] = ctx.state.time + 4;
@@ -255,6 +283,7 @@ export function createLanes(ctx: Ctx) {
     l.v = SPEED_LIMIT[e.cls] * l.pace * 0.9;
     l.want = l.v;
     l.stopped = 0;
+    l.swerve = l.swerveGoal = 0;
     lanePoint(e, dir, s, offsetOf(e, l.lane), pose);
     placeCar(u.agent, def.spec, pose.x, pose.y, pose.z, pose.h, l.v);
     setMode(u, 'lane');
@@ -355,8 +384,10 @@ export function createTraffic(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDe
       const behind = dx * fx + dz * fz < 0;
       const gone = d2 > 340 * 340 || (behind && d2 > 200 * 200);
       const wreck = u.mode !== 'lane' && u.still > 4 && (d2 > 90 * 90 || (behind && d2 > 35 * 35));
-      const jammed = u.mode === 'lane' && u.lane.stopped > 9 && d2 > 90 * 90;
-      if (gone || wreck || jammed || (live >= want && d2 > 150 * 150)) remove(u);
+      const jammed = u.mode === 'lane' && u.lane.stopped > 9 && (d2 > 90 * 90 || (behind && d2 > 45 * 45));
+      // A queue that will never move is cleared from behind the camera.
+      const stale = u.mode === 'lane' && u.lane.stopped > 16 && d2 > 22 * 22 && dx * fx + dz * fz < 0.5 * Math.sqrt(d2);
+      if (gone || wreck || jammed || stale || (live >= want && d2 > 150 * 150)) remove(u);
       else live++;
     }
     for (let tries = 0; tries < 6 && live < want; tries++) if (add(190, 300, 120)) live++;

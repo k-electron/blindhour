@@ -230,8 +230,8 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     for (let k = 0; k < (heat >= 2 ? 2 : 1); k++) {
       const c = cops.find((q) => q.task === 'out' && q.u.mode === 'off');
       if (!c) return;
-      const back = 34 + k * 16;
-      if (!ctx.world.nearestRoad(p.x - Math.sin(p.heading) * back, p.z - Math.cos(p.heading) * back, p.y, 12, hit))
+      const back = 55 + k * 18;
+      if (!ctx.world.nearestRoad(p.x - Math.sin(p.heading) * back, p.z - Math.cos(p.heading) * back, p.y, 16, hit))
         continue;
       const def = outfit(c, heat >= 3 && k === 1 ? 'swat' : 'cop');
       placeCar(c.u.agent, def.spec, hit.x, hit.y, hit.z, p.heading, Math.max(0, p.speed * 0.8));
@@ -349,8 +349,9 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
       if (!c) continue;
       const byPlayer = other?.kind === 'player';
       const tough = me.kind === 'swat' ? 0.55 : 1;
-      const threshold = byPlayer ? 3 : other ? 6 : 9;
-      if (i.force > threshold) me.car.damage += (i.force - threshold) * (byPlayer ? 0.045 : 0.018) * tough;
+      // Police take down cars by ramming: their own scrapes barely count.
+      const threshold = byPlayer ? 5 : 14;
+      if (i.force > threshold) me.car.damage += (i.force - threshold) * (byPlayer ? 0.042 : 0.012) * tough;
       if (byPlayer && i.force > 3) {
         if (!active() && pursuit().phase === 'none' && ctx.state.copsEnabled && c.task === 'patrol')
           start('Rammed a patrol car', 1);
@@ -914,7 +915,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     // Busted: stopped with a unit on top of you.
     const live = !ctx.state.run || ctx.state.run.phase !== 'countdown';
     if (live && close > 0 && Math.abs(p.speed) < 4) {
-      s.busted += (dt / (3.6 - 0.3 * level())) * (1 + 0.3 * (close - 1));
+      s.busted += (dt / (4.6 - 0.5 * level())) * (1 + 0.3 * (close - 1));
     } else if (close === 0 || Math.abs(p.speed) > 7) s.busted -= dt * 0.7;
     s.busted = clamp01(s.busted);
     if (s.busted >= 1) {

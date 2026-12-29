@@ -41,6 +41,9 @@ export interface Lane {
   /** Personal pace multiplier. */
   pace: number;
   stopped: number;
+  /** Sideways detour (+ = right) around something parked in the lane. */
+  swerve: number;
+  swerveGoal: number;
 }
 
 export interface Unit {
@@ -91,6 +94,8 @@ const newLane = (): Lane => ({
   want: 0,
   pace: 1,
   stopped: 0,
+  swerve: 0,
+  swerveGoal: 0,
 });
 
 export function newAgent(id: number, kind: AgentKind, spec: CarSpec, model: string): Agent {
