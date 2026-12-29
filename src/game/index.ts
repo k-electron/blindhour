@@ -55,6 +55,7 @@ const LIVE: ReadonlySet<Screen> = new Set<Screen>([
 const START_CAR = 'wick-coupe';
 const NEUTRAL: CarInput = { throttle: 0, brake: 0, steer: 0, handbrake: true, nitro: false };
 const EVENT_RADIUS = 16;
+const PROMPT_HOLD = 45;
 const GUIDE_ARRIVED = 12;
 const POI_RADIUS = 13;
 
@@ -909,9 +910,21 @@ export class Game implements GameActions {
     const sim = this.sim.state;
     const car = sim.player.car;
     const hud = this.store.hud;
+    const last = this.near;
     this.near = null;
     hud.prompt = '';
-    if (sim.run || Math.abs(car.speed) > 22) return;
+    if (sim.run) return;
+    // A start prompt stays up a little past its circle: with automatic gas the circle is gone in a second.
+    if (last?.kind === 'event' && sim.pursuit.phase === 'none') {
+      const w = last.def.waypoints[0]!;
+      if ((w.x - car.x) ** 2 + (w.z - car.z) ** 2 < PROMPT_HOLD ** 2) {
+        this.near = last;
+        hud.prompt = `Start: ${last.def.name}`;
+        hud.promptAction = 'interact';
+        return;
+      }
+    }
+    if (Math.abs(car.speed) > 22) return;
     for (const p of this.world.pois) {
       if (p.kind !== 'garage' && p.kind !== 'shop') continue;
       // The first drive starts beside a garage: keep the very first lesson uncluttered.
