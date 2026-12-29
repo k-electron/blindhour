@@ -146,6 +146,8 @@ export function createRace(
     abort();
     police.clear();
     police.removeAll();
+    // Difficulty below the event's own means it has been lost before (or Easy): the police ease off with the rivals.
+    police.setEase(1 / clamp(opts.difficulty / Math.max(def.difficulty, 0.01), 0.5, 1));
     removeRivals();
     const drag = def.type === 'drag';
     buildGates(route, def);

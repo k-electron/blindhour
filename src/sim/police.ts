@@ -123,6 +123,8 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     blockSide: 0,
     playerClass: 'street' as RoadClass,
     covered: false,
+    /** Above 1 after losing the running event: the police are slower to close it out. */
+    ease: 1,
   };
   const pursuit = () => ctx.state.pursuit;
   const active = () => pursuit().phase === 'chase' || pursuit().phase === 'search';
@@ -309,6 +311,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     s.time = 0;
     st.level = 0;
     st.calm = 8;
+    st.ease = 1;
     ctx.state.usedBreakers.clear();
     breakerAt.fill(-100);
     player().spiked = false;
@@ -905,7 +908,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     } else {
       const away = Math.hypot(p.x - s.lastSeen.x, p.z - s.lastSeen.z);
       const rate = (1 + clamp01((away - 60) / 160)) / (9 + 2.4 * level());
-      s.evade = Math.min(1, s.evade + rate * ctx.state.copEase * dt);
+      s.evade = Math.min(1, s.evade + rate * ctx.state.copEase * st.ease * dt);
       if (s.evade >= 1) {
         end('escaped');
         return;
@@ -915,9 +918,11 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     // Busted: stopped with a unit on top of you.
     const live = !ctx.state.run || ctx.state.run.phase !== 'countdown';
     if (live && close > 0 && Math.abs(p.speed) < 4) {
-      // Outlaw asks the player to ram police, which leaves them slow and surrounded.
-      const grace = ctx.state.run?.def.type === 'outlaw' ? 2 : 1;
-      s.busted += (dt / ((4.6 - 0.5 * level()) * ctx.state.copEase * grace)) * (1 + 0.3 * (close - 1));
+      // Outlaw asks the player to ram police, which leaves them slow and surrounded. Any police event
+      // gives a moment longer than the open street: being stopped once should not be the whole attempt.
+      const event = ctx.state.run?.phase === 'live' ? ctx.state.run.def.type : null;
+      const grace = event === 'outlaw' ? 3 : event === 'escape' ? 1.6 : 1;
+      s.busted += (dt / ((4.6 - 0.5 * level()) * ctx.state.copEase * st.ease * grace)) * (1 + 0.3 * (close - 1));
     } else if (close === 0 || Math.abs(p.speed) > 7) s.busted -= dt * 0.7;
     s.busted = clamp01(s.busted);
     if (s.busted >= 1) {
@@ -960,6 +965,10 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     addPatrol,
     start,
     setLevel,
+    /** The running event's share of the mercy rule: 1 is as listed. Cleared with the pursuit. */
+    setEase(ease: number): void {
+      st.ease = ease;
+    },
     /** Change the heat of a running chase or begin one. */
     setHeat(lvl: number, reason: string): void {
       if (lvl <= 0) clear();

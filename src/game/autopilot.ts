@@ -8,7 +8,7 @@ import type { Route, World } from '../contracts/world';
 import { clamp, damp, wrapAngle } from '../core/math';
 import { range, rng } from '../core/rng';
 import { bearing, drive, lateralGrip, newUnstick, unstick } from '../sim/driver';
-import { newPose } from '../sim/roadnet';
+import { newPose, RoadNet } from '../sim/roadnet';
 import {
   analyse,
   newProjection,
@@ -33,7 +33,8 @@ interface Style {
 
 const base: Style = { grip: 0.84, brake: 0.66, top: 120, floor: 0, nitro: true, drift: false, careful: false };
 const RACE: Style = base;
-const DRAG: Style = base;
+/** Its own object: a drag is driven by holding the lane, not the racing line. */
+const DRAG: Style = { ...base };
 const DRIFT: Style = { ...base, grip: 0.7, brake: 0.55, top: 23, floor: 19, nitro: false, drift: true };
 const CAREFUL: Style = { ...base, grip: 0.55, brake: 0.42, top: 27, nitro: false, careful: true };
 const CRUISE: Style = { ...base, grip: 0.6, brake: 0.45, top: 30, nitro: false };
@@ -46,6 +47,7 @@ export class Autopilot {
   needsReset = false;
 
   private readonly world: World;
+  private readonly net: RoadNet;
   private readonly random = rng(1913);
   private readonly pose = newPose();
   private readonly proj = newProjection();
@@ -81,18 +83,21 @@ export class Autopilot {
   private backOff = 0;
   private reversing = false;
   private pinned = 0;
+  /** Seconds left of getting clear after being boxed in. */
+  private clearing = 0;
   private toward = false;
   private repath = 0;
 
   constructor(world: World) {
     this.world = world;
+    this.net = new RoadNet(world);
   }
 
   reset(): void {
     this.info = null;
     this.own = null;
     this.needsReset = false;
-    this.progress = this.stalled = this.tap = this.hold = this.backOff = 0;
+    this.progress = this.stalled = this.tap = this.hold = this.backOff = this.clearing = 0;
     this.stuck.slow = this.stuck.reverse = this.stuck.total = 0;
   }
 
@@ -111,6 +116,9 @@ export class Autopilot {
       this.missed = -1;
       this.info = null;
       this.own = null;
+      // A new start: nothing left over from getting stuck or backing off before it.
+      this.stuck.slow = this.stuck.reverse = this.stuck.total = 0;
+      this.backOff = this.clearing = this.pinned = this.tap = this.hold = 0;
       return;
     }
     const phase = sim.pursuit.phase;
@@ -141,7 +149,8 @@ export class Autopilot {
     } else want = this.cruise(sim, dt, out, maxSpeed);
 
     unstick(sim.player.car, out, this.stuck, want, dt);
-    if (this.stuck.total > 4) {
+    // Wedged: after two goes at backing out, a person presses the button.
+    if (this.stuck.total > 2.5) {
       this.needsReset = true;
       this.stuck.total = 0;
     }
@@ -219,10 +228,12 @@ export class Autopilot {
     const angle = bearing(car, c.x, c.z);
     const v = Math.abs(car.speed);
     this.backOff -= dt;
-    this.pinned = v < 4 && d < 14 ? this.pinned + dt : 0;
-    if (this.pinned > 0.7) {
+    this.pinned = this.clearing <= 0 && v < 4 && d < 14 ? this.pinned + dt : 0;
+    // Boxed in, or the busted bar is climbing: break out, and come back at them with a run-up.
+    if (this.pinned > 0.7 || (sim.pursuit.busted > 0.2 && this.clearing <= 0)) {
       this.pinned = 0;
-      this.backOff = 1.6;
+      this.backOff = 1.4;
+      this.clearing = 4;
       // Reverse out if it is in front, drive out if it is behind.
       this.reversing = Math.abs(angle) < 1.6;
     }
@@ -243,7 +254,11 @@ export class Autopilot {
       }
       return 0;
     }
-    if (d < 65 && Math.abs(angle) < 0.6) {
+    this.clearing -= dt;
+    // Clear of them means driving away along the road, not at the next one: flee() picks the way.
+    if (this.clearing > 0) return this.flee(sim, dt, out, maxSpeed);
+    // Only charge one that is in plain sight: the straight line to the others goes through a wall.
+    if (d < 65 && Math.abs(angle) < 0.6 && this.net.los(car.x, car.y, car.z, c.x, c.y, c.z)) {
       const lead = Math.min(1.2, d / Math.max(20, v + 10));
       const vt = Math.min(maxSpeed, 45);
       drive(car, c.x + c.vx * lead, c.z + c.vz * lead, vt, out);
@@ -367,17 +382,19 @@ export class Autopilot {
     const v = Math.max(0, car.speed);
     const seen = this.obstacles;
     let n = 0;
+    // Eyes further up the road the faster it goes: a flat 110 m is one second at full speed.
+    const reach = 110 + v * 1.2;
     this.stretch.from = this.s - 8;
-    this.stretch.span = 130;
+    this.stretch.span = reach + 20;
     for (const a of sim.agents) {
       if (!a.alive || a === sim.player) continue;
       const o = a.car;
-      if ((o.x - car.x) ** 2 + (o.z - car.z) ** 2 > 110 * 110 || Math.abs(o.y - car.y) > 3) continue;
+      if ((o.x - car.x) ** 2 + (o.z - car.z) ** 2 > reach * reach || Math.abs(o.y - car.y) > 3) continue;
       projectOn(route, o.x, o.z, this.hint, this.other, this.stretch);
       if (this.other.d2 > 14 * 14) continue;
       let ds = this.other.s - this.s;
       if (route.closed && ds < -route.length / 2) ds += route.length;
-      if (ds < -6 || ds > 110) continue;
+      if (ds < -6 || ds > reach) continue;
       sampleRoute(route, this.other.s, this.pose);
       const slot = seen[n] ?? (seen[n] = { ds: 0, lat: 0, along: 0, need: 0 });
       slot.ds = ds;

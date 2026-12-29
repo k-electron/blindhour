@@ -74,7 +74,24 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
   await settle();
   const tries: Record<string, number> = {};
   const fails: Record<string, number> = {};
-  const chapters: Record<number, { events: number; lost: number; minutes: number; cash: number; level: number }> = {};
+  interface Tally {
+    events: number;
+    lost: number;
+    minutes: number;
+    /** Money made and spent during the chapter, then what was left and what one more upgrade or car would cost. */
+    earned: number;
+    spent: number;
+    cash: number;
+    level: number;
+  }
+  const chapters: Record<number, Tally> = {};
+  let purse = game.currentSave()!.cash;
+  /** The car and upgrade levels (engine, tyres, brakes, chassis, nitro) an event was driven with. */
+  const ride = () => {
+    const s = game.currentSave()!;
+    const c = s.cars[s.activeCar]!;
+    return `${c.carId}/${UPGRADE_SLOTS.map((slot) => c.upgrades[slot]).join('')}`;
+  };
   const limit = Number(process.env.PLAY_EVENTS ?? 140);
   let paleChecked = false;
   let idle = 0;
@@ -128,6 +145,7 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
     }
 
     tries[id] = (tries[id] ?? 0) + 1;
+    const driven = ride();
     await start(id);
     const done = run(900, () => store.screen.value === 'results' || store.screen.value === 'busted');
     await settle();
@@ -139,7 +157,7 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
         : 'TIMEOUT';
     if (!r?.won) fails[id] = (fails[id] ?? 0) + 1;
     log.push(
-      `${turn} ch${chapter} L${save.level} ${id} ${eventById(id)?.type} ${outcome} $${save.cash} rep ${Math.round(save.rep)}+${Math.round(save.nightRep)}`,
+      `${turn} ch${chapter} L${save.level} ${id} ${eventById(id)?.type} ${outcome} $${save.cash} rep ${Math.round(save.rep)}+${Math.round(save.nightRep)} ${driven}`,
     );
     if (store.screen.value === 'busted') game.go('drive');
     else if (r) game.back();
@@ -153,12 +171,16 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
     run(0.6);
     game.interact();
     if (store.screen.value === 'cutscene') run(1);
+    chapters[chapter] ??= { events: 0, lost: 0, minutes: 0, earned: 0, spent: 0, cash: 0, level: 1 };
+    const c = chapters[chapter];
+    c.earned += save.cash - purse;
     if (store.screen.value === 'garage') {
+      const before = save.cash;
       shop();
+      c.spent += before - save.cash;
       game.go('drive');
     } else log.push(`  garage did not open: ${store.screen.value}`);
-    chapters[chapter] ??= { events: 0, lost: 0, minutes: 0, cash: 0, level: 1 };
-    const c = chapters[chapter];
+    purse = save.cash;
     c.events++;
     if (!r?.won) c.lost++;
     c.minutes = Math.round((c.minutes + (clock - before) / 60) * 10) / 10;
@@ -169,8 +191,10 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
   const save = game.currentSave()!;
   const list = (items: string[]) => items.join(', ') || 'none';
   log.push(
-    'chapter events lost minutes cash level',
-    ...Object.entries(chapters).map(([n, c]) => `${n} ${c.events} ${c.lost} ${c.minutes} ${c.cash} ${c.level}`),
+    'chapter events lost minutes earned spent cash level',
+    ...Object.entries(chapters).map(
+      ([n, c]) => `${n} ${c.events} ${c.lost} ${c.minutes} ${c.earned} ${c.spent} ${c.cash} ${c.level}`,
+    ),
     // Three goes at anything is fine, five at a Keeper duel.
     `more tries than wanted: ${list(Object.entries(fails).flatMap(([k, n]) => (n + 1 > (eventById(k)?.boss ? 5 : 3) ? [`${k} x${n + 1}`] : [])))}`,
     `never fired: ${list(BEATS.filter((b) => !save.beats.includes(b.id)).map((b) => b.id))}`,
