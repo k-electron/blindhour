@@ -118,6 +118,30 @@ export class RoadIndex {
     return true;
   }
 
+  /** True if another road's surface or a junction pad, at about height `y`, covers this point. */
+  crossesOther(x: number, z: number, y: number, edge: number): boolean {
+    const k = cellIndex(z) * GN + cellIndex(x);
+    const { start, items } = this.grid;
+    const seg = this.seg;
+    for (let q = start[k]; q < start[k + 1]; q++) {
+      const s = items[q];
+      if (this.segEdge[s] === edge) continue;
+      const o = s * STRIDE;
+      const ax = seg[o];
+      const az = seg[o + 2];
+      const dx = seg[o + 3] - ax;
+      const dz = seg[o + 5] - az;
+      const l2 = dx * dx + dz * dz;
+      let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = x - ax - dx * t;
+      const ez = z - az - dz * t;
+      const hw = seg[o + 6] + 0.3;
+      if (ex * ex + ez * ez < hw * hw && Math.abs(seg[o + 1] + (seg[o + 4] - seg[o + 1]) * t - y) < 3) return true;
+    }
+    return false;
+  }
+
   ground(x: number, z: number, yHint: number, out: GroundHit): GroundHit {
     const k = cellIndex(z) * GN + cellIndex(x);
     const { start, items } = this.grid;

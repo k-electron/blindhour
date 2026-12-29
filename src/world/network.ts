@@ -110,21 +110,37 @@ function densify(p: { x: number[]; z: number[]; y: number[] }): Omit<Line, 'def'
 }
 
 function project(line: Line, px: number, pz: number) {
-  let best = { d: Infinity, s: 0, x: 0, z: 0, hx: 0, hz: 0 };
-  for (let i = 1; i < line.x.length; i++) {
-    const dx = line.x[i] - line.x[i - 1];
-    const dz = line.z[i] - line.z[i - 1];
-    const l2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((px - line.x[i - 1]) * dx + (pz - line.z[i - 1]) * dz) / l2));
-    const qx = line.x[i - 1] + dx * t;
-    const qz = line.z[i - 1] + dz * t;
-    const d = Math.hypot(px - qx, pz - qz);
-    if (d < best.d) {
-      const l = Math.sqrt(l2);
-      best = { d, s: line.s[i - 1] + l * t, x: qx, z: qz, hx: dx / l, hz: dz / l };
+  const { x, z } = line;
+  let best = Infinity;
+  let bi = 1;
+  let bt = 0;
+  for (let i = 1; i < x.length; i++) {
+    const ax = x[i - 1];
+    const az = z[i - 1];
+    const dx = x[i] - ax;
+    const dz = z[i] - az;
+    let t = ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = px - ax - dx * t;
+    const ez = pz - az - dz * t;
+    const d2 = ex * ex + ez * ez;
+    if (d2 < best) {
+      best = d2;
+      bi = i;
+      bt = t;
     }
   }
-  return best;
+  const dx = x[bi] - x[bi - 1];
+  const dz = z[bi] - z[bi - 1];
+  const l = Math.sqrt(dx * dx + dz * dz) || 1;
+  return {
+    d: Math.sqrt(best),
+    s: line.s[bi - 1] + l * bt,
+    x: x[bi - 1] + dx * bt,
+    z: z[bi - 1] + dz * bt,
+    hx: dx / l,
+    hz: dz / l,
+  };
 }
 
 function hashSegments(lines: Line[]) {
@@ -154,6 +170,7 @@ function hashSegments(lines: Line[]) {
 /** Cut lane-width streets where they shadow a bigger road, which would make sliver junctions. */
 function clipMinor(lines: Line[]): Line[] {
   const big = lines.filter((l) => !l.def.minor && l.def.layer === 0);
+  const { cells, refs } = hashSegments(big);
   const out: Line[] = [];
   for (const line of lines) {
     if (!line.def.minor) {
@@ -178,13 +195,26 @@ function clipMinor(lines: Line[]): Line[] {
       const dz = line.z[j] - line.z[j - 1];
       const dl = Math.hypot(dx, dz) || 1;
       let shadowed = false;
-      for (const b of big) {
-        const p = project(b, line.x[i], line.z[i]);
-        if (p.d < (b.def.width + line.def.width) / 2 + 22 && Math.abs((p.hx * dx + p.hz * dz) / dl) > 0.86) {
-          shadowed = true;
-          break;
-        }
-      }
+      const cx = Math.floor(line.x[i] / 32);
+      const cz = Math.floor(line.z[i] / 32);
+      for (let u = cx - 2; u <= cx + 2 && !shadowed; u++)
+        for (let v = cz - 2; v <= cz + 2 && !shadowed; v++)
+          for (const id of cells.get(u * 4096 + v) ?? []) {
+            const [bl, k] = refs[id];
+            const b = big[bl];
+            const bx = b.x[k] - b.x[k - 1];
+            const bz = b.z[k] - b.z[k - 1];
+            const l2 = bx * bx + bz * bz || 1;
+            const t = Math.max(0, Math.min(1, ((line.x[i] - b.x[k - 1]) * bx + (line.z[i] - b.z[k - 1]) * bz) / l2));
+            const d = Math.hypot(line.x[i] - b.x[k - 1] - bx * t, line.z[i] - b.z[k - 1] - bz * t);
+            if (
+              d < (b.def.width + line.def.width) / 2 + 22 &&
+              Math.abs((bx * dx + bz * dz) / (dl * Math.sqrt(l2))) > 0.86
+            ) {
+              shadowed = true;
+              break;
+            }
+          }
       if (shadowed) flush();
       else run.push(i);
     }
@@ -492,15 +522,16 @@ export function buildNetwork(
   for (const n of nodes) {
     if (n.edges.length < 3) continue;
     let w = 0;
-    let ramps = 0;
+    let deck = false;
     for (const e of n.edges) {
       w = Math.max(w, drafts[e].def.width);
-      if (drafts[e].def.layer === 2) ramps++;
+      if (drafts[e].def.layer === 1) deck = true;
     }
-    n.pad = ramps ? 9 : w / 2 + 2.5;
+    n.pad = deck ? w / 2 : w / 2 + 2.5;
   }
 
   solveHeights(nodes, drafts, baseHeight);
+  profileRamps(nodes, drafts);
   const jumps = addCrests(nodes, drafts, crests);
 
   const edges: RoadEdge[] = drafts.map((d, id) => {
@@ -545,7 +576,7 @@ const MAX_GRADE: Record<RoadClass, number> = {
   street: 0.075,
   alley: 0.075,
   dock: 0.06,
-  mountain: 0.115,
+  mountain: 0.108,
   dirt: 0.118,
 };
 
@@ -570,6 +601,11 @@ function solveHeights(nodes: RoadNode[], drafts: Draft[], base: (x: number, z: n
     const n = d.x.length;
     const v = new Int32Array(n);
     const layer = d.def.layer;
+    if (layer === 2) {
+      // Ramps are profiled afterwards from the deck they leave.
+      vars.push(v.fill(-1));
+      continue;
+    }
     const padA = nodes[d.a].pad;
     const padB = nodes[d.b].pad;
     for (let i = 0; i < n; i++) {
@@ -590,8 +626,6 @@ function solveHeights(nodes: RoadNode[], drafts: Draft[], base: (x: number, z: n
         const u = Math.max(0, Math.min(1, (560 - Math.abs(x)) / 160));
         t = ground(x, z) - 8 * u * u * (3 - 2 * u);
         w = 0.3;
-      } else if (layer === 2) {
-        continue;
       } else if (!Number.isNaN(d.y[i])) {
         t = d.y[i];
         w = d.def.bridge ? 0.2 : 0.05;
@@ -609,7 +643,7 @@ function solveHeights(nodes: RoadNode[], drafts: Draft[], base: (x: number, z: n
       }
     }
     vars.push(v);
-    const g = d.def.layer === 2 || d.def.layer === -2 ? 0.08 : d.def.bridge ? 0.065 : MAX_GRADE[d.def.cls];
+    const g = d.def.layer === -2 ? 0.08 : d.def.bridge ? 0.065 : MAX_GRADE[d.def.cls];
     for (let i = 1; i < n; i++) {
       if (v[i] === v[i - 1]) continue;
       links.push(v[i - 1], v[i]);
@@ -617,6 +651,7 @@ function solveHeights(nodes: RoadNode[], drafts: Draft[], base: (x: number, z: n
       grade.push(g);
     }
   }
+  tieOverlaps(drafts, vars, target, links, dist, grade);
   const N = target.length;
   const y = new Float64Array(N);
   for (let i = 0; i < N; i++) {
@@ -624,48 +659,165 @@ function solveHeights(nodes: RoadNode[], drafts: Draft[], base: (x: number, z: n
   }
   for (let i = 0; i < nodes.length; i++) y[i] = weight[i] ? target[i] : ground(nodes[i].x, nodes[i].z) + 4;
   for (let i = nodes.length; i < N; i++) y[i] = weight[i] ? target[i] : 8;
+  const m = dist.length;
+  const from = Int32Array.from({ length: m }, (_, k) => links[k * 2]);
+  const to = Int32Array.from({ length: m }, (_, k) => links[k * 2 + 1]);
+  const conductance = Float64Array.from(dist, (d) => 1 / Math.max(1, d));
+  const limit = Float64Array.from(dist, (d, k) => grade[k] * d * 0.97);
   const sum = new Float64Array(N);
   const num = new Float64Array(N);
-  const m = dist.length;
-  const clampGrades = (tol: number) => {
+  for (let k = 0; k < m; k++) {
+    num[from[k]] += conductance[k];
+    num[to[k]] += conductance[k];
+  }
+  const goal = Float64Array.from(target, (t) => (Number.isNaN(t) ? 0 : t));
+  const pullOf = Float64Array.from(weight);
+  const clampGrades = () => {
     for (let k = 0; k < m; k++) {
-      const a = links[k * 2];
-      const b = links[k * 2 + 1];
-      const lim = grade[k] * dist[k] * tol;
+      const a = from[k];
+      const b = to[k];
+      const lim = limit[k];
       const d = y[b] - y[a];
-      const over = d > lim ? d - lim : d < -lim ? d + lim : 0;
-      if (over !== 0) {
-        y[a] += over * 0.5;
-        y[b] -= over * 0.5;
+      if (d > lim) {
+        y[a] += (d - lim) * 0.5;
+        y[b] -= (d - lim) * 0.5;
+      } else if (d < -lim) {
+        y[a] += (d + lim) * 0.5;
+        y[b] -= (d + lim) * 0.5;
       }
     }
   };
-  for (let it = 0; it < 500; it++) {
+  const ITERATIONS = 320;
+  for (let it = 0; it < ITERATIONS; it++) {
     sum.fill(0);
-    num.fill(0);
     for (let k = 0; k < m; k++) {
-      const a = links[k * 2];
-      const b = links[k * 2 + 1];
-      const w = 1 / Math.max(1, dist[k]);
+      const a = from[k];
+      const b = to[k];
+      const w = conductance[k];
       sum[a] += y[b] * w;
-      num[a] += w;
       sum[b] += y[a] * w;
-      num[b] += w;
     }
-    const pull = it < 420 ? 1 : 0.25;
+    const pull = it < ITERATIONS - 70 ? 1.3 : 0.3;
     for (let i = 0; i < N; i++) {
-      if (!num[i]) continue;
-      let v = y[i] + 0.7 * (sum[i] / num[i] - y[i]);
-      if (weight[i]) v += weight[i] * pull * (target[i] - v);
+      if (num[i] === 0) continue;
+      let v = y[i] + 0.8 * (sum[i] / num[i] - y[i]);
+      v += pullOf[i] * pull * (goal[i] - v);
       y[i] = v;
     }
-    clampGrades(0.97);
+    clampGrades();
   }
-  for (let it = 0; it < 60; it++) clampGrades(0.98);
+  for (let it = 0; it < 50; it++) clampGrades();
   for (const n of nodes) n.y = y[n.id];
   for (let e = 0; e < drafts.length; e++) {
     const d = drafts[e];
-    for (let i = 0; i < d.x.length; i++) d.y[i] = y[vars[e][i]];
+    if (d.def.layer !== 2) for (let i = 0; i < d.x.length; i++) d.y[i] = y[vars[e][i]];
+  }
+}
+
+/** Where two carriageways overlap in plan (junction mouths, merges) they must share one surface. */
+function tieOverlaps(
+  drafts: Draft[],
+  vars: Int32Array[],
+  target: number[],
+  links: number[],
+  dist: number[],
+  grade: number[],
+): void {
+  const cells = new Map<number, Array<[number, number]>>();
+  for (let e = 0; e < drafts.length; e++) {
+    const d = drafts[e];
+    if (d.def.layer !== 0) continue;
+    const reach = d.def.width / 2;
+    for (let i = 0; i < d.x.length; i++) {
+      const cx = Math.floor(d.x[i] / 32);
+      const cz = Math.floor(d.z[i] / 32);
+      for (let u = cx - 1; u <= cx + 1; u++)
+        for (let v = cz - 1; v <= cz + 1; v++)
+          for (const [f, j] of cells.get(u * 4096 + v) ?? []) {
+            const o = drafts[f];
+            if (f === e || vars[e][i] === vars[f][j]) continue;
+            // Consecutive pieces of one road already share a profile.
+            if (o.def === d.def && (o.a === d.b || o.b === d.a || o.a === d.a || o.b === d.b)) continue;
+            const span = reach + o.def.width / 2 + 2;
+            const gap2 = (d.x[i] - o.x[j]) ** 2 + (d.z[i] - o.z[j]) ** 2;
+            if (gap2 > span * span) continue;
+            const gap = Math.sqrt(gap2);
+            // Only where the land already agrees: never drag a mountain leg down to its neighbour.
+            if (Math.abs(target[vars[e][i]] - target[vars[f][j]]) > 5) continue;
+            links.push(vars[e][i], vars[f][j]);
+            dist.push(Math.max(1, gap));
+            grade.push(0.008);
+          }
+      const k = cx * 4096 + cz;
+      let c = cells.get(k);
+      if (!c) cells.set(k, (c = []));
+      c.push([e, i]);
+    }
+  }
+}
+
+/** A slip road keeps the deck's height until the carriageways have parted, then eases down to the street. */
+function profileRamps(nodes: RoadNode[], drafts: Draft[]): void {
+  const deck = drafts.filter((d) => d.def.layer === 1);
+  const deckAt = (x: number, z: number) => {
+    let bd = Infinity;
+    let by = 0;
+    for (const d of deck)
+      for (let i = 1; i < d.x.length; i++) {
+        const dx = d.x[i] - d.x[i - 1];
+        const dz = d.z[i] - d.z[i - 1];
+        const t = Math.max(0, Math.min(1, ((x - d.x[i - 1]) * dx + (z - d.z[i - 1]) * dz) / (dx * dx + dz * dz || 1)));
+        const q = Math.hypot(x - d.x[i - 1] - dx * t, z - d.z[i - 1] - dz * t);
+        if (q < bd) {
+          bd = q;
+          by = d.y[i - 1] + (d.y[i] - d.y[i - 1]) * t;
+        }
+      }
+    return { d: bd, y: by, half: (deck[0]?.def.width ?? 0) / 2 };
+  };
+  const ramps = new Map<RoadDef, Draft[]>();
+  for (const d of drafts)
+    if (d.def.layer === 2) {
+      const list = ramps.get(d.def);
+      if (list) list.push(d);
+      else ramps.set(d.def, [d]);
+    }
+  for (const [def, parts] of ramps) {
+    const x: number[] = [];
+    const z: number[] = [];
+    const s: number[] = [];
+    for (const p of parts)
+      for (let i = 0; i < p.x.length; i++) {
+        const k = x.length - 1;
+        s.push(k < 0 ? 0 : s[k] + Math.hypot(p.x[i] - x[k], p.z[i] - z[k]));
+        x.push(p.x[i]);
+        z.push(p.z[i]);
+      }
+    const n = x.length;
+    const y = new Array<number>(n);
+    const foot = nodes[parts[parts.length - 1].b];
+    let k = 0;
+    for (; k < n; k++) {
+      const at = deckAt(x[k], z[k]);
+      if (k > 1 && at.d > at.half + def.width / 2 + 2.5) break;
+      y[k] = at.y;
+    }
+    const s0 = s[k - 1];
+    const y0 = y[k - 1];
+    const s1 = s[n - 1] - foot.pad - 2;
+    const m0 = ((y0 - y[k - 2]) / Math.max(1, s0 - s[k - 2])) * (s1 - s0);
+    for (; k < n; k++) {
+      const u = Math.min(1, (s[k] - s0) / (s1 - s0));
+      const u2 = u * u;
+      const u3 = u2 * u;
+      y[k] = (2 * u3 - 3 * u2 + 1) * y0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * foot.y;
+    }
+    let at = 0;
+    for (const p of parts) {
+      for (let i = 0; i < p.x.length; i++) p.y[i] = y[at++];
+      nodes[p.a].y = p.y[0];
+      nodes[p.b].y = p.y[p.x.length - 1];
+    }
   }
 }
 
@@ -698,7 +850,7 @@ function addCrests(nodes: RoadNode[], drafts: Draft[], wanted: Array<[number, nu
     const cum = [0];
     for (let i = 1; i < d.x.length; i++) cum.push(cum[i - 1] + Math.hypot(d.x[i] - d.x[i - 1], d.z[i] - d.z[i - 1]));
     const L = Math.min(20, cum[cum.length - 1] / 5);
-    const H = L * 0.085;
+    const H = L * 0.072;
     const padA = nodes[d.a].pad + 4;
     const padB = nodes[d.b].pad + 4;
     for (let i = 1; i < d.x.length - 1; i++) {

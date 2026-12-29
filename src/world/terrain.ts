@@ -138,7 +138,14 @@ export class Terrain {
     const VERGE = 6.5;
 
     const stamp = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, hw: number) => {
-      const reach = hw + VERGE + 62;
+      // Probe how far the land sits from the deck to bound the shoulder.
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      const my = (ay + by) / 2;
+      let gap = Math.abs(this.height(mx, mz) - my);
+      for (const [ox, oz] of PROBES) gap = Math.max(gap, Math.abs(this.height(mx + ox, mz + oz) - my));
+      const maxBlend = gap < 4 ? 14 : Math.min(60, gap * 1.7 + 4);
+      const reach = hw + VERGE + maxBlend;
       const i0 = Math.max(0, Math.ceil((Math.min(ax, bx) - reach + WORLD_HALF) / CELL));
       const i1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + reach + WORLD_HALF) / CELL));
       const j0 = Math.max(0, Math.ceil((Math.min(az, bz) - reach + WORLD_HALF) / CELL));
@@ -146,6 +153,7 @@ export class Terrain {
       const dx = bx - ax;
       const dz = bz - az;
       const l2 = dx * dx + dz * dz || 1e-6;
+      const far = (hw + VERGE + maxBlend) ** 2;
       for (let j = j0; j <= j1; j++) {
         const z = j * CELL - WORLD_HALF;
         for (let i = i0; i <= i1; i++) {
@@ -154,8 +162,9 @@ export class Terrain {
           t = t < 0 ? 0 : t > 1 ? 1 : t;
           const ex = x - ax - dx * t;
           const ez = z - az - dz * t;
-          const d = Math.sqrt(ex * ex + ez * ez) - hw;
-          if (d > VERGE + 60) continue;
+          const d2 = ex * ex + ez * ez;
+          if (d2 > far) continue;
+          const d = Math.sqrt(d2) - hw;
           const k = j * N + i;
           const y = ay + (by - ay) * t - 0.06;
           if (d <= VERGE) {
@@ -167,7 +176,7 @@ export class Terrain {
             if (d <= 4.5 && y < ceiling[k]) ceiling[k] = y;
           } else {
             const diff = Math.abs(y - h[k]);
-            const blend = diff < 6 ? 14 : diff * 1.7 > 60 ? 60 : diff * 1.7 + 4;
+            const blend = diff < 6 ? 14 : Math.min(maxBlend, diff * 1.7 + 4);
             const u = (d - VERGE) / blend;
             if (u >= 1) continue;
             const inf = 1 - u * u * (3 - 2 * u);
@@ -204,6 +213,12 @@ export class Terrain {
   }
 }
 
+const PROBES: Array<[number, number]> = [
+  [28, 0],
+  [-28, 0],
+  [0, 28],
+  [0, -28],
+];
 const GRASS = 0;
 const CONCRETE = 1;
 const DIRT = 2;

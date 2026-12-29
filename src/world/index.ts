@@ -30,11 +30,19 @@ export function createWorld(seed = 1): World {
   const base = makeBaseHeight(seed);
   const terrain = new Terrain(base);
   const defs = buildRoads(rng(seed ^ 0x51a7e));
-  const { nodes, edges } = buildNetwork(defs, base, CRESTS);
+  const { nodes, edges, jumps } = buildNetwork(defs, base, CRESTS);
   terrain.carve(edges, nodes);
   terrain.paintSurfaces();
   const roads = new RoadIndex(edges, nodes, terrain);
-  const { buildings, props, breakers, pois, walls } = buildFeatures();
+  const { buildings, props, breakers, pois, walls } = buildFeatures({
+    seed,
+    nodes,
+    edges,
+    terrain,
+    roads,
+    base,
+    jumps,
+  });
 
   // ---- wall and prop lookup ----
   const wallBuilder = new GridBuilder();

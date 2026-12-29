@@ -53,6 +53,8 @@ export function districtAt(x: number, z: number): DistrictId {
 
 /** Signed distance to the sea: positive on land. */
 export function coastDistance(x: number, z: number): number {
+  // Well inland nothing depends on the exact figure, and this runs for every terrain sample.
+  if (x > -1400 && x < 2900 && z < 2000) return 1000;
   const west = x - (-2790 + 70 * Math.sin(z / 420) + 35 * Math.sin(z / 150));
   // The Sump ends in a straight quay; elsewhere the south shore wanders.
   const quay = x > -100 && x < 2600 ? 1 : Math.max(0, 1 - Math.min(Math.abs(x + 100), Math.abs(x - 2600)) / 300);
@@ -149,7 +151,7 @@ export function buildRoads(r: Rng): RoadDef[] {
       [-840, 780],
       [-840, -780],
     ],
-    { layer: 1, closed: true, r: 330, noSnap: true },
+    { layer: 1, closed: true, bridge: true, r: 330, noSnap: true },
   );
   const ramp = (name: string, pts: Corner[], endOn: string) =>
     add(name, 'highway', 10, pts, { layer: 2, bridge: true, startOn: 'Halo Ring', endOn, r: 90, noSnap: true });
@@ -294,7 +296,7 @@ export function buildRoads(r: Rng): RoadDef[] {
     [1000, -560],
     [1430, -900],
     [1960, -1090],
-    [2580, -1080],
+    [2490, -1085],
   ]);
   add('Meridian Avenue', 'arterial', AVENUE, [
     [720, -300],
@@ -351,8 +353,8 @@ export function buildRoads(r: Rng): RoadDef[] {
   for (let i = 0; i < nx; i++) {
     grid.push([]);
     for (let j = 0; j < nz; j++) {
-      const lx = (i - (nx - 1) / 2) * 118 + range(r, -20, 20);
-      const lz = (j - (nz - 1) / 2) * 112 + range(r, -18, 18) + 26 * Math.sin(i * 0.9);
+      const lx = (i - (nx - 1) / 2) * 118 + range(r, -30, 30);
+      const lz = (j - (nz - 1) / 2) * 112 + range(r, -26, 26) + 34 * Math.sin(i * 0.9);
       grid[i].push([1390 + lx * Math.cos(ang) - lz * Math.sin(ang), -1080 + lx * Math.sin(ang) + lz * Math.cos(ang)]);
     }
   }
@@ -395,22 +397,23 @@ export function buildRoads(r: Rng): RoadDef[] {
 
   // ---- Eastside (between Lantern Row and the Sump) ----
   street('Abacus Street', 'street', STREET, [1180, -320], [1180, 1250], 25);
-  street('Tollhouse Road', 'arterial', ARTERIAL, [1720, -620], [1700, 1870], 40);
+  street('Tollhouse Road', 'arterial', ARTERIAL, [1760, -1060], [1700, 1870], 40);
   street('Ledger Street', 'street', STREET, [2130, -300], [2130, 1850], 30);
-  street('Parcel Street', 'street', STREET, [960, 20], [2620, 10], 25);
-  street('Cannery Road', 'street', STREET, [960, 860], [2560, 960], 30);
+  street('Parcel Street', 'street', STREET, [720, 8], [2620, 10], 25);
+  street('Cannery Road', 'street', STREET, [300, 880], [2560, 960], 30);
 
   // ---- The Sump ----
   street('Ballast Road', 'dock', 18, [-420, 1240], [2540, 1290], 30);
   street('Rivet Street', 'dock', 16, [-900, 1560], [2350, 1540], 30);
-  street('Derrick Street', 'street', STREET, [60, 960], [60, 1870], 15);
+  street('Derrick Street', 'street', STREET, [60, 640], [60, 1870], 15);
   street('Winch Street', 'street', STREET, [1130, 1240], [1150, 1880], 12);
   street('Gantry Road', 'dock', 18, [-60, 2080], [2250, 2080], 8);
-  street('Quay Nine', 'dock', 20, [-60, 2390], [2350, 2390], 0);
-  street('Bunker Street', 'dock', 16, [100, 2230], [1900, 2230], 6);
+  street('Quay Nine', 'dock', 20, [-60, 2390], [2250, 2390], 0);
+  street('Bunker Street', 'dock', 16, [-60, 2230], [2250, 2230], 6);
   const dockX = [-60, 380, 800, 1300, 1800, 2250];
   const dockNames = ['Slip One', 'Slip Two', 'Tug Road', 'Diesel Lane', 'Hawser Street', 'Breakwater Road'];
-  for (let i = 0; i < dockX.length; i++) street(dockNames[i], 'dock', 16, [dockX[i], 1860], [dockX[i], 2390], 6);
+  for (let i = 0; i < dockX.length; i++)
+    street(dockNames[i], 'dock', 16, [dockX[i], i === dockX.length - 1 ? 1620 : 1860], [dockX[i], 2390], 6);
 
   // ---- South-west approaches ----
   street('Cable Street', 'street', STREET, [-900, 390], [-930, 1960], 30);
@@ -418,13 +421,119 @@ export function buildRoads(r: Rng): RoadDef[] {
   street('Spindle Street', 'street', STREET, [-1590, 1440], [-400, 1400], 20);
   street('Cutler Street', 'street', STREET, [-620, 640], [-640, 1410], 14);
 
+  // ---- North belt, between the Crown and the Orbital ----
+  add('Northgate Road', 'arterial', ARTERIAL, [
+    [-1130, -1010],
+    [-700, -1110],
+    [-150, -1020],
+    [380, -1180],
+    [760, -1080],
+    [1080, -760],
+  ]);
+  add(
+    'Orchard Crescent',
+    'street',
+    STREET,
+    [
+      [-640, -1460],
+      [-700, -1200],
+      [-960, -860],
+      [-760, -740],
+      [-300, -880],
+      [300, -900],
+    ],
+    { r: 90 },
+  );
+  add(
+    'Lockkeeper Lane',
+    'street',
+    STREET,
+    [
+      [-20, -1020],
+      [30, -1300],
+      [-120, -1500],
+    ],
+    { r: 90 },
+  );
+  add(
+    'Surveyor Street',
+    'street',
+    STREET,
+    [
+      [640, -1100],
+      [700, -1400],
+      [900, -1800],
+    ],
+    { r: 90 },
+  );
+
   // ---- West side and Saltway ----
   street('Sorrow Hill Road', 'arterial', ARTERIAL, [-1120, -1430], [-1140, 390], 45);
-  street('Gullwing Street', 'street', STREET, [-1600, -1400], [-1560, 720], 35);
-  street('Kite Road', 'street', STREET, [-2340, -860], [-720, -780], 40);
-  street('Sandpiper Lane', 'street', STREET, [-2640, -540], [-1130, -610], 22);
-  street('Conch Street', 'street', STREET, [-2660, -30], [-1140, 20], 26);
-  street('Driftwood Avenue', 'street', STREET, [-2020, -860], [-2050, 180], 20);
+  add(
+    'Gullwing Street',
+    'street',
+    STREET,
+    [
+      [-1650, -1420],
+      [-1500, -1000],
+      [-1720, -640],
+      [-1620, -200],
+      [-1430, 120],
+      [-1560, 720],
+    ],
+    { r: 120 },
+  );
+  add(
+    'Kite Road',
+    'street',
+    STREET,
+    [
+      [-2350, -900],
+      [-1950, -1020],
+      [-1540, -820],
+      [-1130, -880],
+      [-720, -760],
+    ],
+    { r: 130 },
+  );
+  add(
+    'Sandpiper Lane',
+    'street',
+    STREET,
+    [
+      [-2620, -540],
+      [-2180, -640],
+      [-1900, -520],
+      [-1480, -640],
+      [-1130, -590],
+    ],
+    { r: 120 },
+  );
+  add(
+    'Conch Street',
+    'street',
+    STREET,
+    [
+      [-2650, -40],
+      [-2260, 60],
+      [-1880, -50],
+      [-1500, 90],
+      [-1140, 20],
+    ],
+    { r: 120 },
+  );
+  add(
+    'Driftwood Avenue',
+    'street',
+    STREET,
+    [
+      [-1950, -1020],
+      [-2080, -620],
+      [-1900, -250],
+      [-2060, 25],
+    ],
+    { r: 120 },
+  );
   add('Palm Esplanade', 'arterial', ARTERIAL, [
     [-2390, -800],
     [-2610, -620],
@@ -442,7 +551,7 @@ export function buildRoads(r: Rng): RoadDef[] {
     [-1080, 2200],
     [-900, 1950],
   ]);
-  street('Shingle Street', 'street', STREET, [-2030, 1520], [-2060, 2300], 20);
+  street('Shingle Street', 'street', STREET, [-2030, 1880], [-2060, 2300], 20);
   street('Netmender Road', 'street', STREET, [-1540, 1980], [-1510, 2330], 10);
   street('Barnacle Street', 'street', STREET, [-2540, 2120], [-1500, 2140], 18);
 
@@ -501,10 +610,10 @@ export function buildRoads(r: Rng): RoadDef[] {
     12,
     [
       [-1600, -1880, 152],
-      [-1950, -1960, 140],
-      [-2230, -1760, 96],
-      [-2100, -1560, 66],
-      [-2330, -1350, 26],
+      [-1950, -1960, 134],
+      [-2320, -1850, 98],
+      [-2070, -1630, 68],
+      [-2340, -1430, 36],
       [-2290, -1120, 9],
     ],
     { r: 55 },
@@ -515,9 +624,9 @@ export function buildRoads(r: Rng): RoadDef[] {
     9,
     [
       [-1080, -2640, 316],
-      [-1000, -2500, 302],
-      [-760, -2470, 268],
-      [-640, -2330, 204],
+      [-900, -2530, 306],
+      [-620, -2560, 290],
+      [-420, -2730, 275],
     ],
     { r: 40 },
   );
