@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="78%" r="70%">
+      <stop offset="0" stop-color="#3a2038"/>
+      <stop offset="0.55" stop-color="#140f26"/>
+      <stop offset="1" stop-color="#07070b"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <!-- the emblem, drawn on a 120x84 grid (same shapes as src/ui/brand.tsx) -->
+  <g id="mark" transform="translate(40 107) scale(3.6)">
+    <path fill="#ffb057" d="M2 12Q60 68 118 12Q60 92 2 12Z"/>
+    <path fill="#f4f0ea" d="M23 40L30 45L19 62L12 57Z"/>
+    <path fill="#f4f0ea" d="M97 40L90 45L101 62L108 57Z"/>
+    <path fill="#f4f0ea" fill-rule="evenodd" d="M58.8 55H61.2L88 84H32Z M59.5 59.5L59.3 62.5H60.7L60.5 59.5Z M59 66L58.5 71.5H61.5L61 66Z M57.9 75.5L56.8 84H63.2L62.1 75.5Z"/>
+  </g>
+</svg>
