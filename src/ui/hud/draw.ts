@@ -71,6 +71,9 @@ const BLIP_KINDS: Record<string, MarkKind> = {
 /** These stay pinned to the rim when off the minimap. */
 const PINNED: Record<string, boolean> = { boss: true, checkpoint: true, cop: true };
 
+let northSize = 0;
+let northFont = '';
+
 export function drawMinimap(
   g: CanvasRenderingContext2D,
   size: number,
@@ -179,7 +182,11 @@ export function drawMinimap(
   const nx = c + sin * r * 0.86;
   const ny = c - cos * r * 0.86;
   g.fillStyle = '#ffb057';
-  g.font = `800 ${Math.round(size * 0.085)}px 'Barlow Condensed', sans-serif`;
+  if (size !== northSize) {
+    northSize = size;
+    northFont = `800 ${Math.round(size * 0.085)}px 'Barlow Condensed', sans-serif`;
+  }
+  g.font = northFont;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('N', nx, ny);

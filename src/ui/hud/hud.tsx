@@ -15,6 +15,13 @@ import { drawDial, drawMinimap } from './draw';
 import { Call, Toasts, Tutorial } from './overlays';
 import { TouchControls } from './touch';
 
+const lapText = (v: number): string => `${Math.floor(v / 100)}/${v % 100}`;
+const targetText = (v: number): string => (v > 0 ? `/ ${num(v)}` : '');
+const multText = (v: number): string => `×${v.toFixed(1)}`;
+const driftMultText = (v: number): string => (v > 1 ? multText(v) : '');
+const bountyText = (v: number): string => (v > 0 ? `$${num(v)}` : '');
+const unitsText = (v: number): string => (v > 0 ? `${v} ${v === 1 ? 'unit' : 'units'}` : '');
+
 export function Hud({ event }: { event: EventDef | null }) {
   const { store, actions } = useUi();
   const root = useRef<HTMLDivElement>(null);
@@ -80,6 +87,18 @@ export function Hud({ event }: { event: EventDef | null }) {
       if (flags.get(key) === on) return;
       flags.set(key, on);
       node.classList.toggle('on', on);
+    };
+    // Formats only when the number changes, so a steady HUD builds no strings per frame.
+    const put = (node: HTMLElement, v: number, format: (v: number) => string): void => {
+      if (shown.get(node) === v) return;
+      shown.set(node, v);
+      node.textContent = format(v);
+    };
+    const bar = (node: HTMLElement, v: number): void => {
+      const step = Math.round(Math.min(1, Math.max(0, v)) * 500);
+      if (shown.get(node) === step) return;
+      shown.set(node, step);
+      node.style.transform = `scaleX(${step / 500})`;
     };
     const factor = speedFactor(units);
 
@@ -148,7 +167,7 @@ export function Hud({ event }: { event: EventDef | null }) {
         text(n.pos, h.position);
         text(n.racers, h.racers);
         show('lap', n.lap, h.laps > 1);
-        if (h.laps > 1) text(n.lap.lastElementChild as HTMLElement, `${Math.max(1, h.lap)}/${h.laps}`);
+        if (h.laps > 1) put(n.lap.lastElementChild as HTMLElement, Math.max(1, h.lap) * 100 + h.laps, lapText);
         const t = Math.floor(h.time * 100);
         if (t !== lastTime) {
           lastTime = t;
@@ -164,11 +183,11 @@ export function Hud({ event }: { event: EventDef | null }) {
         show('score', n.scoreBox, h.target > 0 || h.score > 0);
         const conv = kind === 'speed' ? factor : 1;
         text(n.score, Math.round(h.score * conv));
-        text(n.target, h.target > 0 ? `/ ${num(h.target * conv)}` : '');
-        n.prog.style.transform = `scaleX(${Math.min(1, Math.max(0, h.progress)).toFixed(3)})`;
+        put(n.target, h.target > 0 ? h.target * conv : 0, targetText);
+        bar(n.prog, h.progress);
       } else {
         text(n.night, Math.round(h.nightRep));
-        text(n.mult, `×${h.repMult.toFixed(1)}`);
+        put(n.mult, h.repMult, multText);
       }
       text(n.objective.lastElementChild as HTMLElement, h.objective);
       show('objective', n.objective, !!h.objective && !racing && h.pursuit === 'none');
@@ -187,15 +206,15 @@ export function Hud({ event }: { event: EventDef | null }) {
         el.dataset.pursuit = h.pursuit;
         n.state.textContent = h.pursuit === 'chase' ? 'Pursuit' : h.pursuit === 'search' ? 'Stay out of sight' : 'Heat';
       }
-      text(n.bounty, h.bounty > 0 ? `$${num(h.bounty)}` : '');
-      text(n.units, h.units > 0 ? `${h.units} ${h.units === 1 ? 'unit' : 'units'}` : '');
+      put(n.bounty, h.bounty, bountyText);
+      put(n.units, h.units, unitsText);
       const bust = h.pursuit === 'chase' && h.busted > 0.01;
       const evade = h.pursuit === 'search';
       show('meter', n.meter, bust || evade);
       if (bust || evade) {
         n.meter.classList.toggle('bust', bust);
         text(n.meter.firstElementChild as HTMLElement, bust ? 'Busted! Keep moving' : 'Escaping');
-        n.meterFill.style.transform = `scaleX(${Math.min(1, bust ? h.busted : h.evade).toFixed(3)})`;
+        bar(n.meterFill, bust ? h.busted : h.evade);
       }
 
       // drift
@@ -206,7 +225,7 @@ export function Hud({ event }: { event: EventDef | null }) {
       show('drift', n.drift, drifting);
       if (drifting) {
         text(n.dscore, score);
-        text(n.dmult, h.driftMult > 1 ? `×${h.driftMult.toFixed(1)}` : '');
+        put(n.dmult, h.driftMult, driftMultText);
         text(n.dcombo, h.combo);
       }
 

@@ -963,7 +963,7 @@
   font-size: var(--lg);
 }
 .dev-touch .topmid {
-  width: min(20rem, 31vw);
+  width: min(18.5rem, 30vw);
   gap: 0.375rem;
 }
 .dev-touch .objective.on {
