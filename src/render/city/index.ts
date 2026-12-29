@@ -430,8 +430,10 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     group.visible = shown;
     for (const o of culled) o.frustumCulled = true;
     group.remove(specks);
-    for (const o of specks.children) (o as Mesh).geometry.dispose();
-    return done;
+    // the compile carries on after this returns, so the specks must outlive it
+    return done.finally(() => {
+      for (const o of specks.children) (o as Mesh).geometry.dispose();
+    });
   }
 
   /** Pieces still to build in the chunks within `reach` of the centre; `ground` counts only those. */
