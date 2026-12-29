@@ -396,7 +396,7 @@ export function createSim(world: World, opts: SimOptions): Sim {
     const run = state.run;
     const { damage, nitro, spiked } = car;
     if (run && run.phase === 'live' && run.def.type !== 'escape' && run.def.type !== 'outlaw') {
-      sampleRoute(run.route, race.playerS(), pose);
+      sampleRoute(run.route, race.rejoin(), pose);
     } else {
       if (!world.nearestRoad(car.x, car.z, car.y, 600, hit)) return;
       const e = world.edges[hit.edge] as RoadEdge;

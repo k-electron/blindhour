@@ -1,13 +1,23 @@
 /** Event rules: grid, countdown, gates, laps, standings, eliminations, timers, medals and the result. */
 
-import type { CarSpec, EventDef, EventResult, EventRun, GhostTrack, Impact, RacerProgress } from '../contracts/sim';
-import type { Route } from '../contracts/world';
+import type {
+  CarSpec,
+  CarState,
+  EventDef,
+  EventResult,
+  EventRun,
+  GhostTrack,
+  Impact,
+  RacerProgress,
+} from '../contracts/sim';
+import type { Route, Wall } from '../contracts/world';
 import { clamp, wrapAngle } from '../core/math';
 import { type Ctx, dist2, placeCar, setMode } from './common';
+import { buildCourse } from './course';
 import type { createRecorder } from './ghost';
 import type { Police } from './police';
 import type { Rival, Rivals } from './rivals';
-import { newPose } from './roadnet';
+import { newPose, segmentAt } from './roadnet';
 import { analyse, newProjection, newStretch, project, sampleRoute, widthAt, wrapS } from './route';
 import type { Score } from './score';
 
@@ -23,6 +33,10 @@ const COURSE_TRAFFIC = 0.4;
 const RACE_TYPES = new Set(['circuit', 'sprint', 'drag', 'knockout', 'duel', 'touge']);
 const PAYOUT = [0, 0.35, 0.6, 1] as const;
 const GATE_SPACING = 190;
+/** Metres past the kerb at which the player counts as having left the route, and as being back on it. */
+const LEAVE = 14;
+const REJOIN = 6;
+const NO_WALLS: Wall[] = [];
 
 interface Entry {
   progress: RacerProgress;
@@ -48,7 +62,10 @@ export function createRace(
   let traps: boolean[] = [];
   let order: Entry[] = [];
   let playerHint = 0;
-  let playerS = 0;
+  /** Where on the course the player was last on it: a reset puts them back there. */
+  let onCourseS = 0;
+  let away = false;
+  let closedRoads: Wall[] = NO_WALLS;
   let wrongFor = 0;
   let hold = 0;
   let doneFor = 0;
@@ -154,7 +171,8 @@ export function createRace(
     const info = analyse(route);
     rivals.setup(info, opts.difficulty, drag);
     // Courses run on quieter streets: a race is against the rivals, not the night bus.
-    if (def.type !== 'escape' && def.type !== 'outlaw') {
+    const fixed = def.type !== 'escape' && def.type !== 'outlaw';
+    if (fixed) {
       density = ctx.state.trafficDensity;
       ctx.state.trafficDensity = density * COURSE_TRAFFIC;
     }
@@ -215,6 +233,19 @@ export function createRace(
     }
     order = entries.slice();
 
+    // Events with a fixed route say where its corners are and close every road that leaves it.
+    const course = fixed ? buildCourse(ctx.world, route) : { turns: [], barriers: [] };
+    closedRoads = course.barriers.map((b) => {
+      const dx = (Math.cos(b.heading) * b.width) / 2;
+      const dz = (-Math.sin(b.heading) * b.width) / 2;
+      const ends = { ax: b.x - dx, az: b.z - dz, bx: b.x + dx, bz: b.z + dz };
+      return { ...ends, yMin: b.y - 1, yMax: b.y + 3, kind: 'barrier' };
+    });
+    project(route, player.car.x, player.car.z, -1, proj, { from: 0, span: 200 });
+    playerHint = proj.i;
+    onCourseS = proj.s;
+    away = false;
+
     ctx.state.run = {
       def,
       route,
@@ -227,14 +258,12 @@ export function createRace(
       timeLeft: timeLimit(def, route),
       score: def.type === 'delivery' ? 100 : 0,
       wrongWay: false,
-      turns: [],
-      barriers: [],
-      routeS: 0,
+      turns: course.turns,
+      barriers: course.barriers,
+      routeS: onCourseS,
       offRoute: 0,
       result: null,
     };
-    playerHint = 0;
-    playerS = 0;
     playerStretch.from = -40;
     playerStretch.span = 260;
     wrongFor = 0;
@@ -379,6 +408,7 @@ export function createRace(
     r.result = result;
     r.phase = 'done';
     r.wrongWay = false;
+    r.offRoute = 0;
     doneFor = 0;
     for (const e of entries) if (e.rival) retire(e.rival);
     ctx.emit({ t: 'event-end', result });
@@ -389,6 +419,7 @@ export function createRace(
     if (!r) return;
     if (r.def.heat > 0 || r.def.type === 'escape' || r.def.type === 'outlaw') police.clear();
     ctx.state.run = null;
+    closedRoads = NO_WALLS;
     if (density !== null) ctx.state.trafficDensity = density;
     density = null;
     removeRivals();
@@ -488,6 +519,17 @@ export function createRace(
     p.dist = (p.lap - 1) * L + prev + Math.max(-60, Math.min(rel, next - prev));
   }
 
+  /** Time away from the route corridor. A shortcut that reaches the next checkpoint counts as being on it. */
+  function stayOnCourse(r: EventRun, car: CarState, gate: boolean, dt: number): void {
+    sampleRoute(r.route, proj.s, pose);
+    const half = widthAt(r.route, proj.s) / 2;
+    const level = car.airborne || Math.abs(car.y - pose.y) < 5;
+    if (gate) away = false;
+    else if (away ? level && proj.d2 < (half + REJOIN) ** 2 : !level || proj.d2 > (half + LEAVE) ** 2) away = !away;
+    r.offRoute = away ? r.offRoute + dt : 0;
+    if (!away) onCourseS = proj.s;
+  }
+
   function eliminate(r: EventRun): void {
     let last: Entry | null = null;
     let leader = 0;
@@ -522,12 +564,14 @@ export function createRace(
     recorder.sample(r.time, car);
     project(r.route, car.x, car.z, playerHint, proj, playerStretch);
     playerHint = proj.i;
-    playerS = proj.s;
     r.routeS = proj.s;
     const type = r.def.type;
 
-    if (type !== 'escape' && type !== 'outlaw') {
+    if (type === 'escape' || type === 'outlaw') onCourseS = proj.s;
+    else {
+      const gate = me().gate;
       advance(me(), car.x, car.z, proj.s, proj.d2);
+      stayOnCourse(r, car, me().gate !== gate, dt);
       // Wrong way: facing back down the course and moving.
       sampleRoute(r.route, proj.s, pose);
       const against = Math.abs(wrapAngle(car.heading - pose.h)) > 1.95 && car.speed > 4 && proj.d2 < 30 * 30;
@@ -594,6 +638,7 @@ export function createRace(
         doneFor += dt;
         if (doneFor > 8) {
           ctx.state.run = null;
+          closedRoads = NO_WALLS;
           leaveFor = 0;
         }
       }
@@ -635,7 +680,16 @@ export function createRace(
         if ((entries[k] as Entry).rival === rival) return me().progress.dist - (entries[k] as Entry).progress.dist;
       return 0;
     },
-    playerS: () => playerS,
+    /** Where to put the player back on the course, forgetting where the car strayed to. */
+    rejoin(): number {
+      const r = run();
+      if (r) playerHint = segmentAt(r.route.cum, onCourseS);
+      away = false;
+      if (r) r.offRoute = 0;
+      return onCourseS;
+    },
+    /** The barriers across side roads: solid for the player and rivals while the event is on. */
+    walls: (): Wall[] => (run()?.phase === 'done' ? NO_WALLS : closedRoads),
   };
 }
 export type Race = ReturnType<typeof createRace>;
