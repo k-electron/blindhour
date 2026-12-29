@@ -915,7 +915,9 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     // Busted: stopped with a unit on top of you.
     const live = !ctx.state.run || ctx.state.run.phase !== 'countdown';
     if (live && close > 0 && Math.abs(p.speed) < 4) {
-      s.busted += (dt / ((4.6 - 0.5 * level()) * ctx.state.copEase)) * (1 + 0.3 * (close - 1));
+      // Outlaw asks the player to ram police, which leaves them slow and surrounded.
+      const grace = ctx.state.run?.def.type === 'outlaw' ? 2 : 1;
+      s.busted += (dt / ((4.6 - 0.5 * level()) * ctx.state.copEase * grace)) * (1 + 0.3 * (close - 1));
     } else if (close === 0 || Math.abs(p.speed) > 7) s.busted -= dt * 0.7;
     s.busted = clamp01(s.busted);
     if (s.busted >= 1) {

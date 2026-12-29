@@ -2,7 +2,7 @@
 
 import type { CarSpec, EventDef, EventResult, EventRun, GhostTrack, Impact, RacerProgress } from '../contracts/sim';
 import type { Route } from '../contracts/world';
-import { wrapAngle } from '../core/math';
+import { clamp, wrapAngle } from '../core/math';
 import { type Ctx, dist2, placeCar, setMode } from './common';
 import type { createRecorder } from './ghost';
 import type { Police } from './police';
@@ -222,8 +222,10 @@ export function createRace(
     health = 100;
     eliminations = 0;
     const perLap = def.laps >= count - 1;
-    eliminateStep = perLap ? route.length : (route.length * Math.max(1, def.laps)) / count;
-    eliminateAt = eliminateStep;
+    const total = route.length * Math.max(1, def.laps);
+    // The player starts last, so the first cut waits until there has been a chance to pass someone.
+    eliminateAt = perLap ? route.length : clamp(700, total / count, total * 0.4);
+    eliminateStep = perLap ? route.length : (total - eliminateAt) / Math.max(1, count - 1);
     score.begin();
     recorder.begin(def.id);
     updateStandings(false);
@@ -473,8 +475,9 @@ export function createRace(
       leader = Math.max(leader, p.dist);
       if (!p.finished && (!last || p.dist < last.progress.dist)) last = e;
     }
-    if (alive <= 1 || !last || leader < eliminateAt) return;
-    eliminateAt += eliminateStep;
+    if (alive <= 1 || !last || leader < eliminateAt || r.time < 35) return;
+    // A cut held back by the clock must not be followed at once by the next one.
+    eliminateAt = Math.max(eliminateAt + eliminateStep, leader + eliminateStep * 0.6);
     last.progress.eliminated = true;
     last.progress.time = r.time;
     last.out = ++eliminations;

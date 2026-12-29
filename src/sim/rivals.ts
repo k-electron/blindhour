@@ -65,6 +65,9 @@ export interface Rival {
   ghost: GhostTrack | null;
   ghostI: number;
   ghostScale: number;
+  /** Grid slot minus the recording's start, faded out over the first seconds of the replay. */
+  ghostDx: number;
+  ghostDz: number;
   done: boolean;
 }
 
@@ -93,6 +96,8 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     ghost: null,
     ghostI: 0,
     ghostScale: 1,
+    ghostDx: 0,
+    ghostDz: 0,
     done: false,
   }));
   const proj = newProjection();
@@ -112,8 +117,8 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     const run = info as RouteInfo;
     const car = r.u.agent.car;
     r.who = PERSONALITIES[(slot + Math.floor(ctx.rng() * 2)) % PERSONALITIES.length] as Personality;
-    const skill = 0.6 + 0.34 * difficulty;
-    const top = car.spec.topSpeed * (0.86 + 0.14 * difficulty);
+    const skill = 0.55 + 0.32 * difficulty;
+    const top = car.spec.topSpeed * (0.83 + 0.14 * difficulty);
     const w = ctx.state.wetness;
     r.profile = speedProfile(
       run,
@@ -146,6 +151,9 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
   function useGhost(r: Rival, track: GhostTrack): void {
     r.ghost = track;
     r.ghostScale = 0.97 + 0.06 * difficulty;
+    // The recording starts where the player stood then, which is where the player stands now.
+    r.ghostDx = r.u.agent.car.x - (track.data[1] as number);
+    r.ghostDz = r.u.agent.car.z - (track.data[3] as number);
     setMode(r.u, 'ghost');
   }
 
@@ -153,6 +161,10 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     const car = r.u.agent.car;
     const track = r.ghost as GhostTrack;
     r.ghostI = sampleGhost(track, time * r.ghostScale, r.ghostI, ghostPose);
+    const fade = clamp(1 - time / 6, 0, 1);
+    const off = fade * fade * (3 - 2 * fade);
+    ghostPose.x += r.ghostDx * off;
+    ghostPose.z += r.ghostDz * off;
     const vx = (ghostPose.x - car.x) / dt;
     const vz = (ghostPose.z - car.z) / dt;
     car.yawRate = wrapAngle(ghostPose.heading - car.heading) / dt;
@@ -161,9 +173,10 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     car.z = ghostPose.z;
     car.heading = ghostPose.heading;
     car.speed = ghostPose.speed * r.ghostScale;
-    const sane = vx * vx + vz * vz < 150 * 150;
-    car.vx = sane ? vx : 0;
-    car.vz = sane ? vz : 0;
+    // A gap in the recording must not read as speed.
+    const sane = Math.hypot(vx, vz) < car.speed + 12;
+    car.vx = sane ? vx : Math.sin(car.heading) * car.speed;
+    car.vz = sane ? vz : Math.cos(car.heading) * car.speed;
     const slip = car.speed > 8 ? wrapAngle(Math.atan2(car.vx, car.vz) - car.heading) : 0;
     car.slip = Math.abs(slip) > 1.2 ? 0 : slip;
     car.drifting = Math.abs(car.slip) > 0.25;

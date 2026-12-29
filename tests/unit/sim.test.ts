@@ -100,7 +100,10 @@ describe('races', () => {
     sim.abortEvent();
     sim.abortEvent();
     sim.startEvent(def, { difficulty: 0.5, ghost, rivals: field(1) });
+    // The recording begins on the very spot the player is parked on: that must not launch them.
+    const spot = { x: sim.state.player.car.x, z: sim.state.player.car.z };
     const replay = results(run(sim, 60, idle, () => sim.state.run?.racers[1]?.finished === true));
+    expect(Math.hypot(sim.state.player.car.x - spot.x, sim.state.player.car.z - spot.z)).toBeLessThan(3);
     expect(sim.state.run?.racers[1]?.finished).toBe(true);
     // Its time is the player's own, give or take the difficulty scaling.
     expect(sim.state.run?.racers[1]?.time).toBeCloseTo(ghost.time, -0.5);

@@ -14,6 +14,7 @@ import { POLICE, TRAFFIC } from '../content/cars';
 import {
   type CarInput,
   type CarSpec,
+  type CarState,
   type EventDef,
   type GhostTrack,
   type Impact,
@@ -137,6 +138,7 @@ export function createSim(world: World, opts: SimOptions): Sim {
   const impacts: Impact[] = [];
   const cars = state.agents.map((a) => a.car);
   const solid = state.agents.map((a) => a.car);
+  const ghostPair = [player.car, player.car];
   /** Which units moved under physics this tick. */
   const moved = new Uint8Array(units.length);
   const gridInput = newInput();
@@ -234,6 +236,7 @@ export function createSim(world: World, opts: SimOptions): Sim {
   }
 
   function jolt(u: Unit): void {
+    if (u.mode === 'ghost') return;
     if (u.mode === 'lane') lanes.release(u);
     else if (u.mode !== 'rest') return;
     setMode(u, 'loose');
@@ -246,7 +249,7 @@ export function createSim(world: World, opts: SimOptions): Sim {
     solid[n++] = player.car;
     for (let i = 0; i < units.length; i++) {
       const u = units[i] as Unit;
-      if (u.mode === 'off' || u.mode === 'lane') continue;
+      if (u.mode === 'off' || u.mode === 'lane' || u.mode === 'ghost') continue;
       if (moved[i]) collideWorld(u.agent.car, world, state.brokenProps, impacts);
       solid[n++] = u.agent.car;
     }
@@ -269,6 +272,39 @@ export function createSim(world: World, opts: SimOptions): Sim {
     cars.length = n;
     for (let i = 0; i < n; i++) cars[i] = solid[i] as (typeof solid)[number];
     collideCars(cars, impacts);
+    for (let i = 0; i < RIVAL_MAX; i++) {
+      const u = units[i] as Unit;
+      if (u.mode === 'ghost') nudge(u.agent.car);
+    }
+  }
+
+  /**
+   * The replayed car is solid, but it cannot give way, and it drives the player's own line: so a
+   * touch shoves the player aside instead of launching them.
+   */
+  function nudge(ghost: CarState): void {
+    const car = player.car;
+    const { x, z, vx, vz, yawRate } = car;
+    const first = impacts.length;
+    ghostPair[0] = car;
+    ghostPair[1] = ghost;
+    collideCars(ghostPair, impacts);
+    const push = Math.hypot(car.x - x, car.z - z);
+    if (push > 0.08) {
+      car.x = x + ((car.x - x) * 0.08) / push;
+      car.z = z + ((car.z - z) * 0.08) / push;
+    }
+    const kick = Math.hypot(car.vx - vx, car.vz - vz);
+    if (kick > 0.6) {
+      car.vx = vx + ((car.vx - vx) * 0.6) / kick;
+      car.vz = vz + ((car.vz - vz) * 0.6) / kick;
+      car.speed = car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading);
+    }
+    car.yawRate = yawRate + clamp(car.yawRate - yawRate, -0.15, 0.15);
+    for (let k = first; k < impacts.length; k++) {
+      const hit = impacts[k] as Impact;
+      hit.force = Math.min(hit.force, 4);
+    }
   }
 
   function resolveImpacts(): void {
