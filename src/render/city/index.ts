@@ -297,6 +297,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       yield;
     }
     add(chunk, road.build(), mats.road, 'road', false);
+    yield;
     add(chunk, deck.build(), mats.furniture, 'deck', true);
     yield;
     yield* buildGround(chunk, stepFor(ringOf(chunk.cx, chunk.cz)));
@@ -306,7 +307,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     }
     add(chunk, out.facade.build(), mats.facade, 'facade', true);
     yield;
+    yield;
     add(chunk, out.furniture.build(), mats.furniture, 'trim', true);
+    yield;
     add(chunk, out.panel.build(), mats.panel, 'signs', false);
     add(chunk, out.tube.build(), mats.tube, 'neon', false);
     add(chunk, out.ad.build(), mats.ad, 'ads', false);
@@ -314,7 +317,6 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     chunk.ready = true;
     maskData[key] = 255;
     maskTexture.needsUpdate = true;
-    propsDirty = true;
   }
 
   function drop(key: number, chunk: Chunk): void {

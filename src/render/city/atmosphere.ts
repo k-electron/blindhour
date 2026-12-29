@@ -165,12 +165,14 @@ export function preset(time: TimeOfDay, weather: Weather): Preset {
     p.wet = 1;
     p.rain = 1;
   } else if (weather === 'fog') {
-    p.fog = dull(p.fog, 0.25, 1.12);
-    p.horizon = dull(p.horizon, 0.3, 1);
+    // lit murk: lamps and signs tint the air, and the sky closes down to meet it
+    p.fog = dull(p.fog, 0.2, 1.45);
+    p.horizon = p.fog;
+    p.zenith = dull(p.zenith, 0.4, 1.3);
     p.sunPower *= 0.55;
-    p.stars *= 0.2;
+    p.stars = 0;
     p.cloud = 0.6;
-    p.density *= 3.4;
+    p.density = Math.max(p.density * 3.4, 0.0062);
     p.wet = Math.max(p.wet, 0.45);
   }
   return p;

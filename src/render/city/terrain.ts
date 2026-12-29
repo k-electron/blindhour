@@ -58,9 +58,22 @@ export class Terrain {
     }
   }
 
+  /** Tunnel segments that reach into a square of ground: usually none. */
+  private boresIn(x0: number, z0: number, size: number): Bore[] {
+    return this.bores.filter((b) => {
+      const m = b.half + 8;
+      return (
+        Math.max(b.ax, b.bx) + m >= x0 &&
+        Math.min(b.ax, b.bx) - m <= x0 + size &&
+        Math.max(b.az, b.bz) + m >= z0 &&
+        Math.min(b.az, b.bz) - m <= z0 + size
+      );
+    });
+  }
+
   /** True where a triangle would block a tunnel mouth. */
-  private blocks(x: number, y: number, z: number, slack: number): boolean {
-    for (const b of this.bores) {
+  private blocks(bores: Bore[], x: number, y: number, z: number, slack: number): boolean {
+    for (const b of bores) {
       if (y < b.y - 1.5 || y > b.y + 9.5) continue;
       const dx = b.bx - b.ax;
       const dz = b.bz - b.az;
@@ -117,12 +130,14 @@ export class Terrain {
       if (j % 4 === 3) yield;
     }
     const at = (i: number, j: number) => j * (n + 1) + i;
+    const bores = this.boresIn(ox, oz, CHUNK);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const y = (H[at(i, j)] + H[at(i + 1, j + 1)]) / 2;
-        if (this.bores.length && this.blocks(ox + (i + 0.5) * step, y, oz + (j + 0.5) * step, step * 0.6)) continue;
+        if (bores.length && this.blocks(bores, ox + (i + 0.5) * step, y, oz + (j + 0.5) * step, step * 0.6)) continue;
         out.face(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
       }
+      if (j % 16 === 15) yield;
     }
     // skirt: hides the step between this resolution and its neighbour's
     const edge = (ids: number[]) => {
