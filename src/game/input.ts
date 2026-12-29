@@ -5,7 +5,7 @@
  * preventDefault on what it consumes. Anything it consumed is ignored here.
  *
  * Touch controls are drawn by the UI; this module reads them by attribute:
- *   data-touch="left|right|gas|brake|drift|nitro|slider"  held driving controls (multi-touch)
+ *   data-touch="left|right|throttle|brake|handbrake|nitro|slider"  held driving controls (multi-touch)
  *   data-action="pause|map|camera|reset|interact|codex"   one-shot
  *   data-hold="lookback"                                  held action
  */
@@ -60,7 +60,7 @@ const AXES = 4;
 const AXIS_CODES = ['Axis0-', 'Axis0+', 'Axis1-', 'Axis1+', 'Axis2-', 'Axis2+', 'Axis3-', 'Axis3+'];
 const PAD_CODES = Array.from({ length: BUTTONS }, (_, i) => `Pad${i}`);
 
-type Touch = 'left' | 'right' | 'gas' | 'brake' | 'drift' | 'nitro' | 'slider';
+type Touch = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'nitro' | 'slider';
 
 const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
 
@@ -78,7 +78,15 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
   const settings = (): Settings => ('value' in source ? source.value : source);
   const keys = new Set<string>();
   const listeners = new Set<(e: ActionEvent) => void>();
-  const touchCount: Record<Touch, number> = { left: 0, right: 0, gas: 0, brake: 0, drift: 0, nitro: 0, slider: 0 };
+  const touchCount: Record<Touch, number> = {
+    left: 0,
+    right: 0,
+    throttle: 0,
+    brake: 0,
+    handbrake: 0,
+    nitro: 0,
+    slider: 0,
+  };
   const pointers = new Map<number, { control: Touch | 'lookback'; el: HTMLElement }>();
   const padValue = new Float32Array(BUTTONS);
   const padDown = new Uint8Array(BUTTONS);
@@ -329,12 +337,12 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
       return;
     }
     const s = settings();
-    let throttle = Math.max(held('throttle'), touchCount.gas > 0 ? 1 : 0);
+    let throttle = Math.max(held('throttle'), touchCount.throttle > 0 ? 1 : 0);
     const brake = Math.max(held('brake'), touchCount.brake > 0 ? 1 : 0);
     if (device.value === 'touch' && s.autoThrottle) throttle = brake > 0 ? 0 : 1;
     out.throttle = throttle;
     out.brake = brake;
-    out.handbrake = held('handbrake') > 0.5 || touchCount.drift > 0;
+    out.handbrake = held('handbrake') > 0.5 || touchCount.handbrake > 0;
     out.nitro = held('nitro') > 0.5 || touchCount.nitro > 0;
 
     const digital = clamp1(
