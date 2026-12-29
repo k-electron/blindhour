@@ -249,6 +249,12 @@ export function Results() {
           </p>
           {!banked && result.rep > 0 && <p class="note">Reach a garage to keep it.</p>}
           {firstEver && <p class="note">Cash buys parts and cars. Rep raises your level and opens new events.</p>}
+          {!result.won && (
+            <p class="note">
+              {racing ? 'Only 1st place moves the story on.' : 'Only a medal moves the story on.'} You can race again
+              now or later.
+            </p>
+          )}
           {banked && (
             <div class="levelbar">
               <span>Level {level}</span>

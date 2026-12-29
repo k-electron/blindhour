@@ -774,6 +774,8 @@ export class Game implements GameActions {
     const won = this.store.results.value?.result.won;
     this.store.results.value = null;
     this.sim.abortEvent();
+    // The finish may have left the car against a wall: hand it back on the road, facing along it.
+    this.sim.resetToRoad();
     this.autopilot.reset();
     this.show('drive');
     this.persist();

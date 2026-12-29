@@ -768,9 +768,9 @@ export const TUTORIAL: Array<{ id: string; text: string; touchText: string; padT
   {
     id: 't-bank',
     goal: 'bank',
-    text: 'Drive into a garage to keep your night Rep safe.',
-    touchText: 'Drive into a garage to keep your night Rep safe.',
-    padText: 'Drive into a garage to keep your night Rep safe.',
+    text: 'Drive into a garage, the house icon on your map.',
+    touchText: 'Drive into a garage, the house icon on your map.',
+    padText: 'Drive into a garage, the house icon on your map.',
   },
   {
     id: 't-escape',
