@@ -7,6 +7,8 @@ interface Queued {
   beat: StoryBeat | null;
   lines: DialogueLine[];
   kind: 'call' | 'text' | 'radio';
+  /** Line to start from, when picking up after an interruption. */
+  from?: number;
   done?: () => void;
 }
 
@@ -36,7 +38,7 @@ export class Narrator {
   }
 
   cutscene(beat: StoryBeat, done: () => void): void {
-    this.hush();
+    this.suspend();
     this.cut = { beat, index: 0, done };
     this.showCut();
   }
@@ -106,15 +108,26 @@ export class Narrator {
     return true;
   }
 
-  /** Drop whatever overlay is up. Story beats are finished, not lost. */
+  /** Forget everything queued. Beats cut off here were never marked as played, so they come back later. */
   hush(): void {
-    const all = this.current ? [this.current, ...this.queue] : this.queue;
     this.queue = [];
+    this.current = null;
+    this.cut = null;
+    this.token++;
+    this.audio.stopSpeech();
+    this.store.call.value = null;
+    this.store.dialogue.value = null;
+  }
+
+  /** Take the overlay down for now. Calls and tapes resume at the same line; passing remarks are dropped. */
+  suspend(): void {
+    const q = this.current;
+    this.queue = this.queue.filter((x) => x.kind !== 'radio');
+    if (q && q.kind !== 'radio') this.queue.unshift({ ...q, from: Math.max(0, this.index) });
     this.current = null;
     this.token++;
     this.audio.stopSpeech();
     this.store.call.value = null;
-    for (const q of all) q.done?.();
   }
 
   private nextLine(): void {
@@ -147,7 +160,7 @@ export class Narrator {
     this.clock += dt;
     if (!this.cut && !this.current && this.queue.length) {
       this.current = this.queue.shift()!;
-      this.index = -1;
+      this.index = (this.current.from ?? 0) - 1;
       if (this.current.beat && this.current.kind === 'call') this.audio.ui('call');
       this.nextLine();
       return;

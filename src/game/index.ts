@@ -91,6 +91,12 @@ export class Game implements GameActions {
   private toastId = 0;
   private roamDelay = 0;
   private lastNag = 0;
+  /** Beats playing or queued right now. */
+  private readonly inFlight = new Set<string>();
+  /** True once the car is where the player left it, not where the title screen drove it. */
+  private roaming = false;
+  private launching = 0;
+  private tapeTurn = 0;
   private water = 0;
   private lookback = false;
 
@@ -129,6 +135,7 @@ export class Game implements GameActions {
       },
       step: (i) => {
         if (this.save) this.save.tutorialStep = i;
+        this.sim.state.copsEnabled = this.save !== null && i !== 0;
         this.store.tutorial.value = i >= 0 ? (TUTORIAL[i] ?? null) : null;
         if (i !== 0) this.audio.ui('reward');
       },
@@ -232,9 +239,11 @@ export class Game implements GameActions {
     dt = Math.min(dt, 0.1);
     this.time += dt;
     const screen = this.store.screen.value;
-    const paused = this.store.gate.value || !LIVE.has(screen);
+    // A chase waits while a scene or a results screen is up: nobody gets busted by a menu.
+    const chased = screen !== 'drive' && this.sim.state.pursuit.phase !== 'none';
+    const paused = this.store.gate.value || !LIVE.has(screen) || chased;
     if (!paused) this.advance(dt, screen);
-    if (!this.store.gate.value) this.narrator.update(dt);
+    if (!this.store.gate.value && (screen === 'drive' || screen === 'cutscene')) this.narrator.update(dt);
 
     const f = this.frameData;
     f.sim = this.sim.state;
@@ -580,7 +589,7 @@ export class Game implements GameActions {
     s.cash -= fine;
     s.stats.busts = (s.stats.busts ?? 0) + 1;
     this.sinceBank = 0;
-    this.narrator.hush();
+    this.narrator.suspend();
     this.store.outcome.value = { kind: 'busted', heat, bounty, repLost, fine, repGained: 0 };
     this.persist();
     this.show('busted');
@@ -616,7 +625,12 @@ export class Game implements GameActions {
   startEvent(id: string): void {
     const def = eventById(id);
     if (!def || !this.save) return;
-    const beat = nextBeat(this.save, BEATS, EVENTS, 'pre-event', id);
+    if (!this.sim.state.run && this.sim.state.pursuit.phase !== 'none') {
+      this.audio.ui('deny');
+      this.toast({ kind: 'warn', title: 'Lose the cops first', ttl: 3 });
+      return;
+    }
+    const beat = nextBeat(this.save, this.waiting(), EVENTS, 'pre-event', id);
     this.store.prerace.value = null;
     if (beat) {
       this.playBeat(beat, () => void this.launch(def));
@@ -627,12 +641,16 @@ export class Game implements GameActions {
   private async launch(def: EventDef): Promise<void> {
     const diff = this.store.settings.value.difficulty;
     const difficulty = clamp(def.difficulty * (diff === 'easy' ? 0.7 : diff === 'hard' ? 1.2 : 1), 0, 1);
+    const turn = ++this.launching;
+    const save = this.save;
     let ghost: Awaited<ReturnType<typeof loadGhost>> = null;
     if (def.id === 'final-pale')
       for (const src of GHOST_SOURCES) {
         ghost = await loadGhost(src);
         if (ghost) break;
       }
+    // The player may have quit or picked something else while the recording loaded.
+    if (turn !== this.launching || save !== this.save || this.store.screen.value === 'title') return;
     this.lastEvent = def;
     this.gps = null;
     this.store.hud.gps = [];
@@ -698,7 +716,9 @@ export class Game implements GameActions {
     const won = result.won;
     const pay = medalPayout(def, result.medal);
     // Repeat wins pay less so replaying one easy race isn't the best plan.
-    const share = old >= result.medal && result.medal > 0 ? 0.35 : 1;
+    const paidKey = `paid:${def.id}`;
+    const share = (save.stats[paidKey] ?? 0) >= result.medal ? 0.35 : 1;
+    save.stats[paidKey] = Math.max(save.stats[paidKey] ?? 0, result.medal);
     const dusk = this.tod === 'dusk';
     const cash = Math.round(pay.cash * share * (dusk ? 1.5 : 1));
     const rep = Math.round(pay.rep * share * (dusk ? 0.5 : nightMultiplier(this.sinceBank)));
@@ -729,7 +749,7 @@ export class Game implements GameActions {
       unlocked,
     };
     this.persist();
-    this.narrator.hush();
+    this.narrator.suspend();
     this.audio.ui(won ? 'reward' : 'deny');
     this.show('results');
     if (!def.boss) this.narrator.bark(won ? BARKS.win : BARKS.lose, 0);
@@ -749,7 +769,7 @@ export class Game implements GameActions {
   restartEvent(): void {
     const def = this.lastEvent;
     this.store.results.value = null;
-    this.narrator.hush();
+    this.narrator.suspend();
     this.sim.abortEvent();
     if (def) void this.launch(def);
   }
@@ -763,9 +783,18 @@ export class Game implements GameActions {
 
   // ---------------------------------------------------------------- story
 
+  private dropStory(): void {
+    this.narrator.hush();
+    this.inFlight.clear();
+  }
+
+  private waiting(): StoryBeat[] {
+    return this.inFlight.size ? BEATS.filter((b) => !this.inFlight.has(b.id)) : BEATS;
+  }
+
   private trigger(t: Trigger, eventId?: string): boolean {
     if (!this.save) return false;
-    const beat = nextBeat(this.save, BEATS, EVENTS, t, eventId);
+    const beat = nextBeat(this.save, this.waiting(), EVENTS, t, eventId);
     if (!beat) return false;
     this.playBeat(beat, () => {});
     return true;
@@ -773,24 +802,24 @@ export class Game implements GameActions {
 
   private playBeat(beat: StoryBeat, then: () => void): void {
     const save = this.save!;
-    if (save.beats.includes(beat.id)) return;
-    save.beats.push(beat.id);
+    if (save.beats.includes(beat.id) || this.inFlight.has(beat.id)) return;
+    // Marked as played only once it finishes, so closing the tab halfway never loses a chapter.
+    this.inFlight.add(beat.id);
     const from = this.store.screen.value;
     const done = () => {
+      this.inFlight.delete(beat.id);
+      if (this.save !== save) return;
+      save.beats.push(beat.id);
       const ended = this.applyEffects(beat);
       if (beat.kind === 'cutscene' && this.store.screen.value === 'cutscene')
         this.show(ended ? 'credits' : from === 'garage' || from === 'dealer' ? 'garage' : 'drive');
-      then();
+      if (beat.kind === 'cutscene') then();
       this.persist();
     };
     if (beat.kind === 'cutscene') {
       this.show('cutscene');
       this.narrator.cutscene(beat, done);
-    } else
-      this.narrator.play(
-        beat,
-        beat.kind === 'text' || beat.when.trigger !== 'pre-event' ? done : () => this.applyEffects(beat),
-      );
+    } else this.narrator.play(beat, done);
   }
 
   /** Returns true if the story just ended. */
@@ -940,7 +969,7 @@ export class Game implements GameActions {
     car.spiked = false;
     car.damage = 0;
     this.sinceBank = 0;
-    this.narrator.hush();
+    this.narrator.suspend();
     this.store.preview.value = { carId: this.active().carId, look: this.active().look };
     this.go('garage');
     this.advisor.onGarage();
@@ -1104,6 +1133,7 @@ export class Game implements GameActions {
 
   newGame(name: string): void {
     this.start();
+    this.dropStory();
     void clearGhosts();
     this.save = newSave(name, ownCar(carById(START_CAR)), START_CASH, this.spawnPoint());
     this.sinceBank = 0;
@@ -1111,6 +1141,7 @@ export class Game implements GameActions {
     this.atmosphere('blindhour', 'rain', true);
     this.refreshProgress();
     this.advisor.begin(0);
+    this.roaming = true;
     this.persist();
     this.show('drive');
     this.trigger('new-game');
@@ -1123,7 +1154,10 @@ export class Game implements GameActions {
     this.atmosphere(this.save.timeOfDay, this.weather, true);
     this.refreshProgress();
     this.advisor.begin(this.save.tutorialStep);
+    this.roaming = true;
     this.show('drive');
+    if (!this.trigger('new-game') && (this.save.stats.wanted ?? 0) >= 1)
+      this.sim.setHeat(this.save.stats.wanted!, 'Suspect vehicle sighted again. Resume pursuit.');
   }
 
   go(screen: Screen): void {
@@ -1134,7 +1168,8 @@ export class Game implements GameActions {
     if (from === 'cutscene' && screen === 'drive') return this.skipCutscene();
     if (screen === 'title') {
       this.persist();
-      this.narrator.hush();
+      this.roaming = false;
+      this.dropStory();
       this.sim.abortEvent();
       this.sim.clearPursuit();
       this.history = [];
@@ -1159,6 +1194,10 @@ export class Game implements GameActions {
   private show(screen: Screen): void {
     const from = this.store.screen.value;
     if ((from === 'garage' || from === 'dealer') && screen !== 'garage' && screen !== 'dealer') this.applyCar();
+    if (from === 'codex' && screen !== 'codex') {
+      this.tapeTurn++;
+      this.audio.stopSpeech();
+    }
     this.store.screen.value = screen;
     if (screen !== 'drive') this.input.setEnabled(false);
     this.updateMusic();
@@ -1167,6 +1206,19 @@ export class Game implements GameActions {
 
   advanceDialogue(): void {
     this.narrator.advance();
+  }
+  /** Replay a found tape from the Codex. */
+  playTape(index: number): void {
+    const tape = WICK_TAPES[index];
+    if (!tape) return;
+    const turn = ++this.tapeTurn;
+    this.audio.stopSpeech();
+    void (async () => {
+      for (const line of tape.lines) {
+        if (turn !== this.tapeTurn || this.store.screen.value !== 'codex') return;
+        await this.audio.speak(line.id);
+      }
+    })();
   }
   skipCutscene(): void {
     this.narrator.skip();
@@ -1185,7 +1237,8 @@ export class Game implements GameActions {
     wipeSave(localStorage);
     void clearGhosts();
     this.save = null;
-    this.narrator.hush();
+    this.roaming = false;
+    this.dropStory();
     this.advisor.begin(-1);
     this.store.hasSave.value = false;
     this.store.available.value = [];
@@ -1243,7 +1296,11 @@ export class Game implements GameActions {
     const s = this.save;
     if (!s) return;
     const c = this.sim.state.player.car;
-    if (!this.sim.state.run && c.surface !== 'water') {
+    if (this.roaming)
+      s.stats.wanted = ['chase', 'search'].includes(this.sim.state.pursuit.phase)
+        ? Math.max(1, this.sim.state.pursuit.heat)
+        : 0;
+    if (this.roaming && !this.sim.state.run && c.surface !== 'water') {
       s.x = c.x;
       s.y = c.y;
       s.z = c.z;

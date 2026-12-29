@@ -82,14 +82,36 @@ export function objectiveFor(
     return { text: 'The city is yours. Beat your best times or find the last of the tapes.' };
   if (boss && available.includes(boss.id))
     return { text: `Call out ${bossName(c.boss)}: ${boss.name}`, eventId: boss.id };
+  const lost = (id: string) => save.stats[`lost:${id}`] ?? 0;
+  const pointsTo = (b: StoryBeat) => b.effects?.find((e) => e.type === 'objective');
+  // The story sent the player somewhere: keep pointing there until it is done, or it has beaten them three times.
+  for (let i = save.beats.length - 1; i >= 0; i--) {
+    const beat = beats.find((b) => b.id === save.beats[i]);
+    const goal = beat && pointsTo(beat);
+    if (goal?.type !== 'objective' || !goal.eventId) continue;
+    if (available.includes(goal.eventId) && !hasWon(save, goal.eventId) && lost(goal.eventId) < 3)
+      return { text: goal.text, eventId: goal.eventId };
+  }
+  // Otherwise the easiest one left, saving events a later call will send them to, and ones that keep beating them.
+  const later = new Set(
+    beats.flatMap((b) => {
+      const goal = !save.beats.includes(b.id) && pointsTo(b);
+      return goal && goal.type === 'objective' && goal.eventId ? [goal.eventId] : [];
+    }),
+  );
+  // Each three losses sends an event to the back of the queue, so the advice rotates.
+  const rank = (e: EventDef) => (later.has(e.id) ? 100 : 0) + Math.floor(lost(e.id) / 3) + e.difficulty / 2;
   const left = c.winsNeeded - chapterWins(save, events, c.n);
   let best: EventDef | undefined;
   for (const e of events) {
     if (e.chapter !== c.n || e.boss || hasWon(save, e.id) || !available.includes(e.id)) continue;
-    if (!best || e.difficulty < best.difficulty) best = e;
+    if (!best || rank(e) < rank(best)) best = e;
   }
   const n = `${left} more event${left === 1 ? '' : 's'}`;
-  return best
-    ? { text: `Win ${n} to reach ${bossName(c.boss)}`, eventId: best.id }
-    : { text: `Earn rep to unlock more events` };
+  if (best) return { text: `Win ${n} to reach ${bossName(c.boss)}`, eventId: best.id };
+  // Everything open here is won and the rest is locked: any other unwon event still pays rep.
+  const other = events.find((e) => !e.boss && available.includes(e.id) && !hasWon(save, e.id));
+  return other
+    ? { text: `Earn rep to unlock more events: try ${other.name}`, eventId: other.id }
+    : { text: 'Earn rep to unlock more events: replay any race' };
 }

@@ -82,7 +82,8 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
       .filter((e) => !hasWon(save, e) && !eventById(e)?.boss)
       .sort((a, b) => (tries[a] ?? 0) - (tries[b] ?? 0));
     const goal = store.objective.value?.eventId;
-    const id = goal && ((tries[goal] ?? 0) % 6 !== 5 || open.length === 0) ? goal : (open[0] ?? goal);
+    const elsewhere = open[0] !== undefined && (tries[open[0]] ?? 0) < 4;
+    const id = goal && ((tries[goal] ?? 0) % 6 !== 5 || !elsewhere) ? goal : (open[0] ?? goal);
     if (!id) {
       log.push(`Nothing to do in chapter ${chapter}: ${store.objective.value?.text}`);
       break;
@@ -105,6 +106,7 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
           paleDrift = Math.min(paleDrift, Math.hypot(at.x - pale.car.x, at.z - pale.car.z));
         }
       }
+      console.error('PALEDBG', [...ghosts.keys()], pale?.name, game.sim.state.run?.time, store.screen.value, paleDrift, game.sim.state.agents.filter((a) => a.alive && a.kind !== 'traffic').map((a) => a.kind + a.name));
       game.quitEvent();
       run(4);
     }

@@ -31,9 +31,9 @@ interface Style {
   careful: boolean;
 }
 
-const base: Style = { grip: 0.84, brake: 0.62, top: 120, floor: 0, nitro: true, drift: false, careful: false };
+const base: Style = { grip: 0.84, brake: 0.66, top: 120, floor: 0, nitro: true, drift: false, careful: false };
 const RACE: Style = base;
-const DRAG: Style = { ...base, grip: 0.9 };
+const DRAG: Style = base;
 const DRIFT: Style = { ...base, grip: 0.7, top: 23, floor: 19, nitro: false, drift: true };
 const CAREFUL: Style = { ...base, grip: 0.55, brake: 0.42, top: 27, nitro: false, careful: true };
 const CRUISE: Style = { ...base, grip: 0.6, brake: 0.45, nitro: false };
@@ -71,12 +71,17 @@ export class Autopilot {
   private mistakeIn = 8;
   private progress = 0;
   private stalled = 0;
+  /** Checkpoint being driven back to, -1 when on course. */
+  private missed = -1;
   private tap = 0;
   private hold = 0;
   private flick = 1;
   private after = 0;
   private driftCool = 0;
   private backOff = 0;
+  private reversing = false;
+  private pinned = 0;
+  private toward = false;
   private repath = 0;
 
   constructor(world: World) {
@@ -103,6 +108,7 @@ export class Autopilot {
       // Held on the grid: rev it.
       out.throttle = 1;
       this.progress = this.stalled = 0;
+      this.missed = -1;
       this.info = null;
       this.own = null;
       return;
@@ -111,13 +117,27 @@ export class Autopilot {
     const hunted = phase === 'chase' || phase === 'search';
     const type = run?.def.type;
     let want = maxSpeed;
-    if (type === 'outlaw') want = this.ram(sim, dt, out, maxSpeed);
+    // Enough wrecked: stop brawling and just stay loose until the clock runs out.
+    if (type === 'outlaw' && run!.score < (run!.def.targets?.[1] ?? Infinity)) want = this.ram(sim, dt, out, maxSpeed);
+    else if (type === 'outlaw') want = this.flee(sim, dt, out, maxSpeed);
     else if (type === 'escape' || (!run && hunted)) want = this.flee(sim, dt, out, maxSpeed);
     else if (run) {
-      this.own = null;
       const style = type === 'drift' ? DRIFT : type === 'delivery' ? CAREFUL : type === 'drag' ? DRAG : RACE;
-      want = this.follow(sim, run.route, style, maxSpeed, dt, out);
       this.watchProgress(run, dt);
+      const gate = run.checkpoints[run.nextCheckpoint];
+      // Went past a checkpoint without counting it: drive back to it.
+      if (gate && this.stalled > 4 && this.missed !== run.nextCheckpoint) {
+        this.missed = run.nextCheckpoint;
+        this.own = this.world.route(
+          [
+            { x: sim.player.car.x, z: sim.player.car.z },
+            { x: gate.x, z: gate.z },
+          ],
+          false,
+        );
+      }
+      if (this.missed !== run.nextCheckpoint) this.own = null;
+      want = this.follow(sim, this.own ?? run.route, this.own ? CRUISE : style, maxSpeed, dt, out);
     } else want = this.cruise(sim, dt, out, maxSpeed);
 
     unstick(sim.player.car, out, this.stuck, want, dt);
@@ -135,9 +155,10 @@ export class Autopilot {
       this.progress = dist;
       this.stalled = 0;
     } else this.stalled += dt;
-    if (this.stalled > 7) {
+    if (this.stalled > 16) {
       this.stalled = 0;
       this.needsReset = true;
+      this.missed = -1;
       this.info = null;
     }
   }
@@ -177,14 +198,16 @@ export class Autopilot {
     return this.own ? this.follow(sim, this.own, FLEE, maxSpeed, dt, out) : 0;
   }
 
-  /** Outlaw events: put the nose into the nearest police car, back off, do it again. */
+  /** Outlaw events: charge whichever police car is ahead; otherwise get room along the road and come back. */
   private ram(sim: SimWorld, dt: number, out: CarInput, maxSpeed: number): number {
     const car = sim.player.car;
     let best: Agent | null = null;
     let bd = Infinity;
     for (const a of sim.agents) {
       if (!a.alive || !a.siren || !isCop(a) || a.car.damage >= 1) continue;
-      const d = (a.car.x - car.x) ** 2 + (a.car.z - car.z) ** 2;
+      // Prefer the ones in front.
+      const angle = Math.abs(bearing(car, a.car.x, a.car.z));
+      const d = Math.hypot(a.car.x - car.x, a.car.z - car.z) * (1 + angle);
       if (d < bd) {
         bd = d;
         best = a;
@@ -192,38 +215,65 @@ export class Autopilot {
     }
     if (!best) return this.cruise(sim, dt, out, Math.min(maxSpeed, 25));
     const c = best.car;
-    const d = Math.sqrt(bd);
+    const d = Math.hypot(c.x - car.x, c.z - car.z);
+    const angle = bearing(car, c.x, c.z);
+    const v = Math.abs(car.speed);
     this.backOff -= dt;
-    if (d < 9 && Math.abs(car.speed) < 9 && this.backOff < -1) this.backOff = 1.8;
+    this.pinned = v < 4 && d < 14 ? this.pinned + dt : 0;
+    if (this.pinned > 0.7) {
+      this.pinned = 0;
+      this.backOff = 1.6;
+      // Reverse out if it is in front, drive out if it is behind.
+      this.reversing = Math.abs(angle) < 1.6;
+    }
     if (this.backOff > 0) {
-      // Make room for a run-up.
-      drive(car, car.x * 2 - c.x, car.z * 2 - c.z, 24, out);
-      this.info = null;
-      return 24;
-    }
-    if (d > 110) {
-      this.repath -= dt;
-      if (!this.own || this.s > this.own.length - 30 || this.repath <= 0) {
-        this.repath = 4;
-        this.own = this.world.route(
-          [
-            { x: car.x, z: car.z },
-            { x: c.x, z: c.z },
-          ],
-          false,
-        );
+      // Not moving that way either: try the other.
+      if (this.backOff < 0.9 && v < 1.5) {
+        this.reversing = !this.reversing;
+        this.backOff = 1.6;
       }
-      if (this.own) return this.follow(sim, this.own, FLEE, maxSpeed, dt, out);
+      this.info = null;
+      this.own = null;
+      if (this.reversing) {
+        out.brake = 1;
+        out.steer = angle > 0 ? -1 : 1;
+      } else {
+        out.throttle = 1;
+        out.steer = angle > 0 ? -0.6 : 0.6;
+      }
+      return 0;
     }
-    const lead = Math.min(1.2, d / Math.max(20, car.speed + 10));
-    const x = c.x + c.vx * lead;
-    const z = c.z + c.vz * lead;
-    const vt = Math.min(maxSpeed, Math.abs(bearing(car, x, z)) < 0.5 ? 45 : 17);
-    const angle = drive(car, x, z, vt, out);
-    out.nitro = Math.abs(angle) < 0.15 && d < 70 && car.nitro > 0.2;
-    this.info = null;
-    this.own = null;
-    return vt;
+    if (d < 65 && Math.abs(angle) < 0.6) {
+      const lead = Math.min(1.2, d / Math.max(20, v + 10));
+      const vt = Math.min(maxSpeed, 45);
+      drive(car, c.x + c.vx * lead, c.z + c.vz * lead, vt, out);
+      out.nitro = Math.abs(angle) < 0.15 && car.nitro > 0.2;
+      this.info = null;
+      this.own = null;
+      return vt;
+    }
+    this.repath -= dt;
+    // Room enough: go back to them. Close but not in front: pull away first, then turn on them.
+    const toward = d > 45;
+    if (
+      !this.own ||
+      this.s > this.own.length - 30 ||
+      (this.repath <= 0 && toward !== this.toward) ||
+      this.repath < -4
+    ) {
+      this.repath = 2.5;
+      this.toward = toward;
+      this.own = toward
+        ? this.world.route(
+            [
+              { x: car.x, z: car.z },
+              { x: c.x, z: c.z },
+            ],
+            false,
+          )
+        : this.pickRoute(car.x, car.z, car.heading, null);
+    }
+    return this.own ? this.follow(sim, this.own, FLEE, Math.min(maxSpeed, 32), dt, out) : 0;
   }
 
   /** Follow a route on its racing line. Returns the speed it is aiming for. */
@@ -302,8 +352,8 @@ export class Autopilot {
     if (style.drift) this.slide(route, v, width, dt, car, out);
     else if (style.nitro) {
       const ahead = this.profile[sampleRoute(route, s + 40 + v, this.pose)]!;
-      const open = ahead > v + 8 && Math.abs(out.steer) < 0.3 && !car.drifting && vt > v + 3;
-      out.nitro = open && v > 14 && car.nitro > (car.nitroOn ? 0.02 : 0.35);
+      const open = ahead > v + 4 && Math.abs(out.steer) < 0.4 && !car.drifting && vt > v + 1;
+      out.nitro = open && v > 14 && car.nitro > (car.nitroOn ? 0.02 : 0.2);
     }
     return vt;
   }
@@ -340,13 +390,9 @@ export class Autopilot {
     const here = this.proj.lateral;
     let best = line;
     let cost = Infinity;
-    let block = -1;
-    let ttc = Infinity;
     for (let k = -1; k <= 8; k++) {
       const c = k < 0 ? line : -half + (half * 2 * k) / 8;
       let value = Math.abs(c - line) * 0.4 + Math.abs(c - here) * 0.2;
-      let first = -1;
-      let soon = Infinity;
       for (let i = 0; i < n; i++) {
         const o = seen[i]!;
         // Alongside: don't swerve through them.
@@ -359,22 +405,22 @@ export class Autopilot {
         if (closing < 0.5 && o.ds > 12) continue;
         const t = Math.max(0, o.ds - 6) / Math.max(closing, 0.5);
         if (t < horizon) value += (horizon - t) * 12;
-        if (t < soon) {
-          soon = t;
-          first = i;
-        }
       }
       if (value < cost) {
         cost = value;
         best = c;
-        block = first;
-        ttc = soon;
       }
     }
+    // Still behind something in the lane picked, or not out of its way yet: brake in time.
     this.limit = Infinity;
-    if (block >= 0 && ttc < (careful ? 2.4 : 1.1)) {
-      const o = seen[block]!;
-      this.limit = Math.max(5, o.along + (o.ds - 10) * (careful ? 0.4 : 0.9));
+    const decel = car.spec.brake * (careful ? 0.3 : 0.55);
+    for (let i = 0; i < n; i++) {
+      const o = seen[i]!;
+      if (o.ds < 5) continue;
+      const soon = o.ds - 6 < (v - o.along) * 0.8;
+      if (Math.abs(o.lat - best) >= o.need && !(soon && Math.abs(o.lat - here) < o.need - 0.4)) continue;
+      const room = Math.max(0, o.ds - (careful ? 10 : 7));
+      this.limit = Math.min(this.limit, Math.max(5, o.along + Math.sqrt(2 * decel * room)));
     }
     return best;
   }

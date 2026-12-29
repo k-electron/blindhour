@@ -3,6 +3,7 @@ import type { Settings } from '../../src/contracts/game';
 import type { GameAudio, GameRenderer } from '../../src/contracts/render';
 import type { GhostTrack } from '../../src/contracts/sim';
 import { Game } from '../../src/game';
+import { readSave } from '../../src/game/save';
 import type { Input } from '../../src/ui/bindings';
 import { createStore } from '../../src/ui/store';
 import { createWorld } from '../../src/world';
@@ -73,9 +74,14 @@ const world = createWorld();
 export function headless(difficulty: Settings['difficulty'] = 'normal') {
   memory.clear();
   ghosts.clear();
+  return boot(difficulty);
+}
+
+/** What opening the page again does: a new game object over whatever is in storage. */
+export function boot(difficulty: Settings['difficulty'] = 'normal') {
   const store = createStore();
   store.settings.value = { ...store.settings.value, difficulty, tips: false };
-  const game = new Game({ store, world, renderer, audio, input, save: null });
+  const game = new Game({ store, world, renderer, audio, input, save: readSave(localStorage) });
   game.autopilotOn = true;
   return { game, store };
 }

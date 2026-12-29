@@ -301,5 +301,7 @@ export interface GameActions {
   updateSettings(patch: Partial<Settings>): void;
   wipeSave(): void;
   interact(): void;
+  /** Play a found tape (0-based) from the Codex. */
+  playTape(index: number): void;
 }
 export type { EventDef, EventResult };
