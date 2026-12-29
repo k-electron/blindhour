@@ -73,6 +73,8 @@ async function boot(): Promise<void> {
   });
   window.addEventListener('pagehide', () => g.persist());
 
+  window.addEventListener('bh-sound', (e) => audio.ui((e as CustomEvent<Parameters<typeof audio.ui>[0]>).detail));
+
   if (debug) expose(g);
   requestAnimationFrame(loop);
   report(1, 'Ready');
