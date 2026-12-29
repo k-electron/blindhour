@@ -25,6 +25,8 @@ const TIP_GAP = 45;
 
 export class Advisor {
   private step = -1;
+  /** Goals already met, even out of order: those lessons are not taught afterwards. */
+  private readonly done = new Set<string>();
   private hold = 0;
   private since = TIP_GAP - 15;
   private clock = 0;
@@ -47,14 +49,18 @@ export class Advisor {
   }
 
   begin(step: number): void {
+    this.done.clear();
     this.step = step;
     this.hold = 0;
     this.hooks.step(step);
   }
 
   private pass(goal: string): void {
+    this.done.add(goal);
     if (this.steps[this.step]?.goal !== goal) return;
-    this.step = this.step + 1 >= this.steps.length ? -1 : this.step + 1;
+    let next = this.step + 1;
+    while (next < this.steps.length && this.done.has(this.steps[next]!.goal)) next++;
+    this.step = next >= this.steps.length ? -1 : next;
     this.hold = 0;
     this.hooks.step(this.step);
   }
@@ -76,8 +82,11 @@ export class Advisor {
     } else if (e.t === 'nitro' && e.agent === 0 && e.on) {
       this.full = 0;
       this.pass('nitro');
-    } else if (e.t === 'event-end') this.pass('event');
-    else if (e.t === 'escaped') this.pass('escape');
+    } else if (e.t === 'event-end') {
+      // Whoever finished an event has found their way around.
+      this.pass('gps');
+      this.pass('event');
+    } else if (e.t === 'escaped') this.pass('escape');
     else if (e.t === 'busted') this.flags.add('busted-once');
     else if (e.t === 'spike' && e.agent === 0) this.flags.add('spiked');
     else if (e.t === 'poi') this.flags.add('found-shard');

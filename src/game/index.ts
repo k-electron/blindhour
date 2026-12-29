@@ -85,7 +85,10 @@ export class Game implements GameActions {
   private sinceBank = 0;
   private autosave = 0;
   private slow = 0;
-  private gps: { x: number; z: number; route: ReturnType<World['route']>; next: number } | null = null;
+  /** `auto`: drawn by the game to the current objective, not chosen on the map. */
+  private gps: { x: number; z: number; route: ReturnType<World['route']>; next: number; auto?: boolean } | null = null;
+  /** Objective whose automatic route the player cleared. */
+  private dismissed = '';
   private lastEvent: EventDef | null = null;
   private near: { kind: 'garage' | 'shop'; poi: Poi } | { kind: 'event'; def: EventDef } | null = null;
   private toastId = 0;
@@ -323,6 +326,7 @@ export class Game implements GameActions {
     if (this.slow < 0.25) return;
     this.slow = 0;
     this.findPrompt();
+    this.guide();
     this.updateGps();
     this.updateMarkers();
     this.updateMusic();
@@ -897,6 +901,8 @@ export class Game implements GameActions {
     if (sim.run || Math.abs(car.speed) > 22) return;
     for (const p of this.world.pois) {
       if (p.kind !== 'garage' && p.kind !== 'shop') continue;
+      // The first drive starts beside a garage: keep the very first lesson uncluttered.
+      if (this.save!.tutorialStep === 0) continue;
       if ((p.x - car.x) ** 2 + (p.z - car.z) ** 2 > POI_RADIUS ** 2) continue;
       if (sim.pursuit.phase !== 'none') {
         hud.prompt = 'Lose the cops before you go inside';
@@ -990,7 +996,7 @@ export class Game implements GameActions {
     if (!this.gps) return;
     const { x, z } = this.gps;
     if ((x - car.x) ** 2 + (z - car.z) ** 2 < 25 ** 2) {
-      this.clearGps();
+      this.dropGps();
       return;
     }
     this.gps.next -= 0.25;
@@ -1021,8 +1027,25 @@ export class Game implements GameActions {
     this.advisor.onGps();
   }
   clearGps(): void {
+    this.dismissed = this.store.objective.value?.eventId ?? '';
+    this.dropGps();
+  }
+  private dropGps(): void {
     this.gps = null;
     this.store.hud.gps = [];
+  }
+  /** Nobody has to open the map to find their way: with no route of their own, one leads to the objective. */
+  private guide(): void {
+    if (this.gps && !this.gps.auto) return;
+    const sim = this.sim.state;
+    const id = this.store.objective.value?.eventId;
+    const open = id && id !== this.dismissed && this.store.available.value.includes(id);
+    const w = open && !sim.run && sim.pursuit.phase === 'none' ? eventById(id)?.waypoints[0] : undefined;
+    const car = sim.player.car;
+    if (!w || (w.x - car.x) ** 2 + (w.z - car.z) ** 2 < 25 ** 2) {
+      if (this.gps) this.dropGps();
+    } else if (this.gps?.x !== w.x || this.gps.z !== w.z)
+      this.gps = { x: w.x, z: w.z, route: null, next: 0, auto: true };
   }
 
   fastTravel(poiId: string): void {
@@ -1034,7 +1057,7 @@ export class Game implements GameActions {
     }
     const s = this.spawnPoint(p);
     this.sim.teleport(s.x, s.y, s.z, s.heading);
-    this.clearGps();
+    this.dropGps();
     this.show('drive');
   }
 
@@ -1181,6 +1204,8 @@ export class Game implements GameActions {
     }
     if (screen === 'drive') this.history = [];
     else this.history.push(from);
+    // Looking at the map is the map lesson, route or no route.
+    if (screen === 'map') this.advisor.onGps();
     if (screen === 'garage' || screen === 'dealer')
       this.store.preview.value = { carId: this.active().carId, look: this.active().look };
     this.show(screen);
