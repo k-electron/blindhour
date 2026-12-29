@@ -6,6 +6,7 @@ import { Mark, Wordmark } from '../brand';
 import { DIFFICULTY, LOADING_TIPS } from '../copy';
 import { useUi } from '../ctx';
 import { CodeGlyph } from '../glyph';
+import { install, installOffer } from '../install';
 import { inline } from '../md';
 import { Btn, Confirm, Hints, ScreenFrame } from '../parts';
 import { speaker } from '../speaker';
@@ -105,6 +106,12 @@ export function Title() {
           <Btn kind="item" id="credits" onClick={() => actions.go('credits')}>
             Credits
           </Btn>
+          {installOffer.value && (
+            <Btn kind="item" id="install" onClick={install}>
+              Install app
+              <small>Full screen, works offline</small>
+            </Btn>
+          )}
         </nav>
       </div>
       <Hints back={false} />

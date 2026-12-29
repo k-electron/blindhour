@@ -97,7 +97,7 @@ export const CODEX: CodexEntry[] = [
     'basics',
     'screen',
     'Screen size and install',
-    'Blindhour needs a screen that is wider than it is tall. On a phone, turn it sideways. On a computer, widen the window.\n\nYou can install the game from your browser (look for "Install" or "Add to home screen"). Installed, it runs full screen and works offline once it has loaded.',
+    'Blindhour needs a screen that is wider than it is tall. On a phone, turn it sideways. On a computer, widen the window.\n\nWhen your browser offers it, the title screen shows an **Install app** button. Installed, the game runs full screen and works offline once it has loaded.',
   ),
 
   /* ---------- driving ---------- */
