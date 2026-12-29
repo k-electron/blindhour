@@ -8,8 +8,10 @@ import {
 } from 'three/webgpu';
 
 export class Geo {
-  data: number[] = [];
-  index: number[] = [];
+  /** Vertex and index storage grow by doubling, so filling them never stalls on the collector. */
+  data = new Float32Array(1024);
+  private order = new Uint32Array(512);
+  private indices = 0;
   count = 0;
   readonly stride: number;
   private names: string[];
@@ -24,29 +26,44 @@ export class Geo {
 
   /** Push one vertex; values follow the layout order. Returns its index. */
   v(...values: number[]): number {
-    for (let i = 0; i < this.stride; i++) this.data.push(values[i] ?? 0);
+    const at = this.count * this.stride;
+    if (at + this.stride > this.data.length) {
+      const bigger = new Float32Array(this.data.length * 2);
+      bigger.set(this.data);
+      this.data = bigger;
+    }
+    for (let i = 0; i < this.stride; i++) this.data[at + i] = values[i] ?? 0;
     return this.count++;
   }
 
   tri(a: number, b: number, c: number): void {
-    this.index.push(a, b, c);
+    if (this.indices + 3 > this.order.length) {
+      const bigger = new Uint32Array(this.order.length * 2);
+      bigger.set(this.order);
+      this.order = bigger;
+    }
+    this.order[this.indices++] = a;
+    this.order[this.indices++] = b;
+    this.order[this.indices++] = c;
   }
 
   /** Counter-clockwise seen from the front. */
   face(a: number, b: number, c: number, d: number): void {
-    this.index.push(a, b, c, a, c, d);
+    this.tri(a, b, c);
+    this.tri(a, c, d);
   }
 
   build(): BufferGeometry | null {
     if (!this.count) return null;
     const g = new BufferGeometry();
-    const buf = new InterleavedBuffer(new Float32Array(this.data), this.stride);
+    const buf = new InterleavedBuffer(this.data.slice(0, this.count * this.stride), this.stride);
     let off = 0;
     for (let i = 0; i < this.names.length; i++) {
       g.setAttribute(this.names[i], new InterleavedBufferAttribute(buf, this.sizes[i], off));
       off += this.sizes[i];
     }
-    g.setIndex(new BufferAttribute(this.count > 65535 ? new Uint32Array(this.index) : new Uint16Array(this.index), 1));
+    const used = this.order.subarray(0, this.indices);
+    g.setIndex(new BufferAttribute(this.count > 65535 ? used.slice() : new Uint16Array(used), 1));
     g.computeBoundingSphere();
     return g;
   }

@@ -83,13 +83,9 @@ export class Terrain {
     return false;
   }
 
-  private vertex(x: number, z: number, y: number, e: number): number[] {
-    const w = this.world;
-    const d = w.district(x, z);
-    const l = w.terrain(x - e, z);
-    const r = w.terrain(x + e, z);
-    const n = w.terrain(x, z - e);
-    const s = w.terrain(x, z + e);
+  /** Push one ground vertex; `l r n s` are the heights `e` metres west, east, north and south. */
+  private vertex(out: Geo, x: number, z: number, y: number, e: number, l: number, r: number, n: number, s: number) {
+    const d = this.world.district(x, z);
     let nx = l - r;
     let ny = 2 * e;
     let nz = n - s;
@@ -100,32 +96,39 @@ export class Terrain {
     let paved = PAVED_SHARE[d] * (ny > 0.94 ? 1 : 0.2);
     const pc = PAVED[d];
     const nc = NATURAL[d];
-    let c = [0, 1, 2].map((i) => nc[i] + (pc[i] - nc[i]) * paved);
-    if (y < SEA_LEVEL + 2.2) {
+    let cr = nc[0] + (pc[0] - nc[0]) * paved;
+    let cg = nc[1] + (pc[1] - nc[1]) * paved;
+    let cb = nc[2] + (pc[2] - nc[2]) * paved;
+    if (y < SEA_LEVEL + 2.2 && (d === 'saltway' || d === 'ridge' || y < SEA_LEVEL - 0.5)) {
       const t = Math.max(0, Math.min(1, (SEA_LEVEL + 2.2 - y) / 1.4));
       const beach = y < SEA_LEVEL - 1.5 ? SEABED : SAND;
-      if (d === 'saltway' || d === 'ridge' || y < SEA_LEVEL - 0.5) {
-        c = c.map((v, i) => v + (beach[i] - v) * t);
-        paved *= 1 - t;
-      }
+      cr += (beach[0] - cr) * t;
+      cg += (beach[1] - cg) * t;
+      cb += (beach[2] - cb) * t;
+      paved *= 1 - t;
     }
     const rock = d === 'ridge' && y > 60 ? Math.min(0.5, (y - 60) / 160) : 0;
-    return [x, y, z, nx, ny, nz, c[0], c[1], c[2], paved, rock, 0];
+    out.v(x, y, z, nx, ny, nz, cr, cg, cb, paved, rock, 0);
   }
 
-  /** One chunk of ground, built a row at a time so it can be spread over frames. */
+  /** One chunk of ground, built a few rows at a time so it can be spread over frames. */
   *chunk(cx: number, cz: number, step: number, out: Geo): Generator<void> {
     const n = CHUNK / step;
     const ox = cx * CHUNK - WORLD_HALF;
     const oz = cz * CHUNK - WORLD_HALF;
-    const H = new Float32Array((n + 1) * (n + 1));
+    // heights with one ring to spare: normals then cost no further terrain lookups
+    const W = n + 3;
+    const H = new Float32Array(W * W);
+    for (let j = 0; j < W; j++) {
+      for (let i = 0; i < W; i++) H[j * W + i] = this.world.terrain(ox + (i - 1) * step, oz + (j - 1) * step);
+      if (j % 2 === 1) yield;
+    }
+    const h = (i: number, j: number) => H[(j + 1) * W + i + 1];
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const x = ox + i * step;
         const z = oz + j * step;
-        const y = this.world.terrain(x, z) - 0.1;
-        H[j * (n + 1) + i] = y;
-        out.v(...this.vertex(x, z, y, step));
+        this.vertex(out, x, z, h(i, j) - 0.1, step, h(i - 1, j), h(i + 1, j), h(i, j - 1), h(i, j + 1));
       }
       if (j % 4 === 3) yield;
     }
@@ -133,7 +136,7 @@ export class Terrain {
     const bores = this.boresIn(ox, oz, CHUNK);
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        const y = (H[at(i, j)] + H[at(i + 1, j + 1)]) / 2;
+        const y = (h(i, j) + h(i + 1, j + 1)) / 2 - 0.1;
         if (bores.length && this.blocks(bores, ox + (i + 0.5) * step, y, oz + (j + 0.5) * step, step * 0.6)) continue;
         out.face(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
       }
@@ -175,7 +178,8 @@ export class Terrain {
         const z = oz + j * step;
         const y = this.world.terrain(x, z) - 1.4;
         if (y > SEA_LEVEL - 3) anyLand = true;
-        g.v(...this.vertex(x, z, y, step));
+        const t = this.world.terrain;
+        this.vertex(g, x, z, y, step, t(x - step, z), t(x + step, z), t(x, z - step), t(x, z + step));
       }
     }
     const at = (i: number, j: number) => j * (n + 1) + i;

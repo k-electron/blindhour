@@ -7,11 +7,15 @@ import {
   type Camera,
   type DirectionalLight,
   Group,
+  HalfFloatType,
   type InstancedBufferAttribute,
   type Material,
   Mesh,
+  type Object3D,
   PCFShadowMap,
-  type Scene,
+  PerspectiveCamera,
+  RenderTarget,
+  Scene,
   type Texture,
   Vector3,
   type WebGPURenderer,
@@ -33,6 +37,7 @@ import {
 } from './buildings';
 import { buildCliffs, planCliffs } from './cliffs';
 import { facadeMaterial } from './facadeMaterial';
+import type { Geo } from './geo';
 import { type Emitter, LightField } from './lights';
 import {
   cardMaterial,
@@ -156,6 +161,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     adCard: cardMaterial(ads.texture, 1, 8, 1.5),
     neonCard: cardMaterial(signs.texture, 4, 8, 1.7),
   };
+
+  // named so a slow pipeline can be traced in GPU captures
+  for (const [name, m] of Object.entries(mats)) m.name = name;
 
   // ---- indices: every item belongs to exactly one chunk -----------------------
   const cells: Cell[] = Array.from({ length: GRID * GRID }, () => ({ buildings: [], props: [], edges: [], nodes: [] }));
@@ -367,6 +375,64 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   let focusZ = 0;
   let disposed = false;
   let preloads = 0;
+  let warmed = false;
+  // stands in for the frame the post stack renders into, so pipelines compile for that format
+  const warmTarget = new RenderTarget(4, 4, { type: HalfFloatType, samples: renderer.samples });
+  const warmCamera = new PerspectiveCamera(60, 16 / 9, 0.5, 9000);
+
+  /**
+   * Compile every city pipeline while the loading screen is up, so nothing stalls the first time
+   * it comes into view. Culling and visibility are lifted only for the synchronous survey.
+   */
+  function warm(): Promise<unknown> {
+    const scene = group.parent as Scene | null;
+    if (!scene) return Promise.resolve();
+    warmed = true;
+    // the fog, sky light and lamps the game frame will use, even if the garage is up right now
+    const stage = new Scene() as Scene & { fogNode: N };
+    stage.fogNode = atmosphere.fogNode;
+    stage.environment = atmosphere.environment;
+    stage.traverseVisible = (visit) => {
+      const walk = (o: Object3D) => {
+        if (!o.visible && o !== group) return;
+        visit(o);
+        for (const child of o.children) walk(child);
+      };
+      walk(scene);
+    };
+    // no block stands yet, so a speck of each kind stands in for the blocks' meshes
+    const specks = new Group();
+    const speck = (geo: Geo, material: Material) => {
+      for (let i = 0; i < 3; i++) geo.v();
+      geo.tri(0, 1, 2);
+      const mesh = new Mesh(geo.build() as BufferGeometry, material);
+      mesh.receiveShadow = shadows();
+      specks.add(mesh);
+    };
+    speck(roadGeo(), mats.road);
+    speck(furnitureGeo(), mats.furniture);
+    speck(facadeGeo(), mats.facade);
+    speck(groundGeo(), mats.ground);
+    for (const m of [mats.panel, mats.tube, mats.ad, mats.stencil]) speck(signGeo(), m);
+    group.add(specks);
+    const culled: Object3D[] = [];
+    group.traverse((o) => {
+      if (!o.frustumCulled) return;
+      o.frustumCulled = false;
+      culled.push(o);
+    });
+    const shown = group.visible;
+    group.visible = true;
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(warmTarget);
+    const done = renderer.compileAsync(group, warmCamera, stage);
+    renderer.setRenderTarget(target);
+    group.visible = shown;
+    for (const o of culled) o.frustumCulled = true;
+    group.remove(specks);
+    for (const o of specks.children) (o as Mesh).geometry.dispose();
+    return done;
+  }
 
   /** Pieces still to build in the chunks within `reach` of the centre; `ground` counts only those. */
   function missing(reach: number, ground: boolean): number {
@@ -521,6 +587,8 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       const cx = centreX;
       const cz = centreZ;
       const total = missing(1, false) || 1;
+      // pipelines compile alongside the building; a failed warm-up only means first-use stalls
+      const warming = warmed ? null : warm().catch((e) => console.warn(e));
       let last = performance.now();
       while (jobs.length && missing(1, false)) {
         work(12);
@@ -532,6 +600,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       }
       field.stream(x, z, 16);
       if (propsDirty) refill();
+      await warming;
       onProgress?.(1);
     },
 
@@ -548,6 +617,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       props.setShadows(shadows());
       props.near = config.radius > 1 ? 1 : 0;
       breakers.setShadows(shadows());
+      warmed = false;
       if (interiors !== config.interiors) {
         mats.facade.dispose();
         mats.facade = facadeMaterial(shared, config.interiors);
@@ -588,6 +658,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       atmosphere.dispose();
       field.clear();
       group.traverse((o) => (o as Mesh).geometry?.dispose());
+      warmTarget.dispose();
       for (const m of Object.values(mats)) m.dispose();
       shared.detail.dispose();
       signs.texture.dispose();
