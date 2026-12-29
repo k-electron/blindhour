@@ -30,6 +30,8 @@ export function makeBaseHeight(seed: number): (x: number, z: number) => number {
     const coast = coastDistance(x, z);
     if (coast <= 0) return -1.6 - Math.min(14, -coast * 0.07);
     let h = 8 + 2.6 * noise(x / 520, z / 520, seed) + 0.8 * noise(x / 190, z / 190, seed + 1);
+    // Downtown sits on a low rise, so the tunnel beneath it stays dry.
+    h += 3 * smoothstep(1000, 450, Math.hypot(x, z));
     let mountain = 0;
     if (z < -1450) {
       const m = smoothstep(-1500, -2450, z) * smoothstep(1500, 250, x);

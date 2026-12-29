@@ -14,7 +14,7 @@ import type {
 } from '../contracts/world';
 import { CHUNK, WORLD_HALF } from '../contracts/world';
 import { pick, type Rng, range, rng } from '../core/rng';
-import { districtAt } from './layout';
+import { coastDistance, districtAt } from './layout';
 import type { RoadIndex } from './query';
 import { noise, type Terrain } from './terrain';
 
@@ -210,6 +210,8 @@ export function buildFeatures(input: FeatureInput): Features {
       for (let i = 0; i < n; i++) {
         const x = i * S - WORLD_HALF;
         const z = j * S - WORLD_HALF;
+        // Only the shoreline: cuttings inland are not the sea.
+        if (coastDistance(x, z) > 60) continue;
         const c = [
           terrain.height(x, z),
           terrain.height(x + S, z),
