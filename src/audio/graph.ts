@@ -48,10 +48,6 @@ export class Bank {
   get(name: string): AudioBuffer | undefined {
     return this.buffers.get(name);
   }
-
-  get size(): number {
-    return this.buffers.size;
-  }
 }
 
 /** A permanently running loop whose level and speed are steered each frame. */

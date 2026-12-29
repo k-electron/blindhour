@@ -68,11 +68,6 @@ export class Music {
     this.out = out;
   }
 
-  /** Name of the piece currently sounding, for tests. */
-  get piece(): PieceId | null {
-    return this.playing?.piece ?? null;
-  }
-
   set(mood: MusicMood, intensity: number): void {
     const level = intensity > 0 ? Math.min(1, intensity) : 0;
     if (mood !== this.mood) {
@@ -203,11 +198,9 @@ export class Music {
           return this.ctx.decodeAudioData(data.slice(0));
         }),
       );
-      // Decoded PCM is large: keep only this piece and the one before it.
-      while (this.decoded.size >= 2) {
-        const oldest = this.decoded.keys().next().value as PieceId;
-        this.decoded.delete(oldest);
-      }
+      // Decoded PCM is large (phones): keep one piece. The one fading out is still held by its
+      // playing sources until they stop, and the compressed files stay cached for re-decoding.
+      this.decoded.clear();
       this.decoded.set(piece, buffers);
       return buffers;
     } catch {

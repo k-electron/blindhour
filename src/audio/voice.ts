@@ -40,8 +40,13 @@ export class Voice {
   async speak(id: string): Promise<void> {
     this.stop();
     const ctx = this.graph.ctx;
-    if (ctx.state !== 'running') return;
     const token = this.token;
+    if (ctx.state !== 'running') {
+      // Just unlocked: give resume a moment rather than losing the first line.
+      if (document.hidden) return;
+      await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 250))]);
+      if (token !== this.token || (ctx.state as AudioContextState) !== 'running') return;
+    }
     let buffer: AudioBuffer;
     this.pending = true;
     try {

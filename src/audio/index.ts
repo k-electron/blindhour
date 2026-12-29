@@ -31,8 +31,9 @@ const UI_SOUNDS = {
 export function createAudio(): GameAudio {
   let engine: Engine | null = null;
   let settings: Settings | null = null;
-  let mood: MusicMood = 'silence';
-  let intensity = 0;
+  // The game may not set a mood before the first tap on the title screen.
+  let mood: MusicMood = 'title';
+  let intensity = 1;
   let lastFrame = 0;
   let paused = false;
   let worldOn = -1;
@@ -53,7 +54,8 @@ export function createAudio(): GameAudio {
       e.graph.musicDuck.gain.setTargetAtTime(level, now, level < duck ? 0.06 : 0.4);
       duck = level;
     }
-    const cutoff = paused ? 1800 : 20000;
+    // The game also reports "paused" on the title screens, which should sound open.
+    const cutoff = paused && mood !== 'title' && mood !== 'garage' ? 1800 : 20000;
     if (cutoff !== filter) {
       filter = cutoff;
       e.graph.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.12);
@@ -75,6 +77,14 @@ export function createAudio(): GameAudio {
         events: new EventAudio(graph, player),
       };
       if (settings) graph.applySettings(settings);
+      // Chrome only counts the end of a touch as activation, so a context created on
+      // pointerdown can stay suspended: retry on any later gesture.
+      const wake = () => {
+        if (!document.hidden && ctx.state !== 'running') void ctx.resume().catch(() => {});
+      };
+      for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+        window.addEventListener(type, wake, { capture: true, passive: true });
+      }
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) void ctx.suspend().catch(() => {});
         else void ctx.resume().catch(() => {});
@@ -96,12 +106,13 @@ export function createAudio(): GameAudio {
       const first = !engine;
       engine ??= build();
       if (!engine) return;
+      // Queue the soundtrack now; it starts as soon as the context runs.
+      if (first) engine.music.set(mood, intensity);
       try {
         if (!document.hidden && engine.graph.ctx.state !== 'running') await engine.graph.ctx.resume();
       } catch {
-        return;
+        // Autoplay policy: the gesture listeners above will retry.
       }
-      if (first) engine.music.set(mood, intensity);
     },
     applySettings(s) {
       settings = s;
@@ -109,7 +120,7 @@ export function createAudio(): GameAudio {
     },
     update(frame: AudioFrame) {
       const e = engine;
-      if (!e || e.graph.ctx.state !== 'running') return;
+      if (e?.graph.ctx.state !== 'running') return;
       lastFrame = performance.now();
       paused = frame.paused;
       mix(e);

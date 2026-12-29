@@ -46,4 +46,6 @@ self.onmessage = () => {
     send(name, rate, gen(rate));
   }
   for (const ch of NPC) send(`npc_${ch}`, sr, npcLoop(ch, sr));
+  // One-off job: release the thread.
+  self.close();
 };
