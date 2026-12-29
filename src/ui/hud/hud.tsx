@@ -15,6 +15,7 @@ import { drawDial, drawMinimap } from './draw';
 import { Call, Toasts, Tutorial } from './overlays';
 import { TouchControls } from './touch';
 
+const DRIVING_LESSONS = new Set(['throttle', 'steer', 'brake', 'drift', 'nitro']);
 const lapText = (v: number): string => `${Math.floor(v / 100)}/${v % 100}`;
 const targetText = (v: number): string => (v > 0 ? `/ ${num(v)}` : '');
 const multText = (v: number): string => `×${v.toFixed(1)}`;
@@ -75,7 +76,9 @@ export function Hud({ event }: { event: EventDef | null }) {
       wrong: q('wrong'),
       street: q('street'),
       district: q('district'),
+      hint: q('hint'),
     };
+    const nitroPad = el.querySelector<HTMLElement>('.pad.nitro');
     const shown = new Map<HTMLElement, string | number>();
     const text = (node: HTMLElement, v: string | number): void => {
       if (shown.get(node) === v) return;
@@ -122,7 +125,8 @@ export function Hud({ event }: { event: EventDef | null }) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const s = Math.round(canvas.clientWidth * dpr);
       if (s && canvas.width !== s) canvas.width = canvas.height = s;
-      return canvas.width;
+      // Zero while CSS hides it (touch screens show plain digits instead of the dial).
+      return s;
     };
     const resize = (): void => {
       mapSize = fit(mini);
@@ -143,10 +147,12 @@ export function Hud({ event }: { event: EventDef | null }) {
       const rpm = Math.round(h.rpm * 120) / 120;
       const nitro = Math.round(h.nitro * 120) / 120;
       if (rpm !== lastRpm || nitro !== lastNitro || h.nitroOn !== lastBoost) {
+        // The NITRO button is its own gauge on touch screens.
+        if (nitro !== lastNitro) nitroPad?.style.setProperty('--nitro', `${Math.round(nitro * 100)}%`);
         lastRpm = rpm;
         lastNitro = nitro;
         lastBoost = h.nitroOn;
-        drawDial(dg, dialSize, rpm, nitro, h.nitroOn);
+        if (dialSize) drawDial(dg, dialSize, rpm, nitro, h.nitroOn);
       }
 
       // minimap at half rate
@@ -250,6 +256,27 @@ export function Hud({ event }: { event: EventDef | null }) {
         }
       }
       show('wrong', n.wrong, h.wrongWay);
+
+      // A lesson only shows when it can be read and acted on: one message at a time.
+      const goal = store.tutorial.peek()?.goal;
+      const chased = h.pursuit === 'chase' || h.pursuit === 'search';
+      const quiet =
+        h.countdown >= 0 ||
+        h.wrongWay ||
+        !!store.call.peek() ||
+        (goal === 'escape' ? !chased : chased) ||
+        (racing && !DRIVING_LESSONS.has(goal ?? ''));
+      if (flags.get('nolesson') !== quiet) {
+        flags.set('nolesson', quiet);
+        el.classList.toggle('nolesson', quiet);
+      }
+
+      // Say what to do the first time the police come.
+      const stats = store.save.peek()?.stats;
+      const green = chased && !stats?.escapes && !stats?.busts;
+      show('hint', n.hint, green);
+      if (green)
+        text(n.hint, h.pursuit === 'search' ? 'Hide until the bar fills' : 'Turn corners to get out of their sight');
     };
     raf = requestAnimationFrame(tick);
     return () => {
@@ -321,6 +348,7 @@ export function Hud({ event }: { event: EventDef | null }) {
           <span />
         </p>
         <Tutorial />
+        {touch && <Call />}
         {touch && <Toasts />}
       </div>
 
@@ -346,6 +374,7 @@ export function Hud({ event }: { event: EventDef | null }) {
         )}
         <div class="police" data-h="police">
           <p class="state" data-h="state" />
+          <p class="cophint" data-h="hint" />
           <HeatPips level={0} />
           <p class="bounty">
             <b data-h="bounty" />
@@ -398,7 +427,7 @@ export function Hud({ event }: { event: EventDef | null }) {
         </button>
       </div>
 
-      <Call />
+      {!touch && <Call />}
       {touch && <TouchControls />}
     </div>
   );

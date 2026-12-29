@@ -138,7 +138,6 @@ export class Game implements GameActions {
       },
       step: (i) => {
         if (this.save) this.save.tutorialStep = i;
-        this.sim.state.copsEnabled = this.save !== null && i !== 0;
         this.store.tutorial.value = i >= 0 ? (TUTORIAL[i] ?? null) : null;
         if (i !== 0) this.audio.ui('reward');
       },
@@ -325,6 +324,7 @@ export class Game implements GameActions {
     this.slow += dt;
     if (this.slow < 0.25) return;
     this.slow = 0;
+    sim.copsEnabled = this.copsOn;
     this.findPrompt();
     this.guide();
     this.updateGps();
@@ -365,7 +365,13 @@ export class Game implements GameActions {
     this.sim.state.wetness = gripFor(t, w);
     this.sim.state.trafficDensity = t === 'blindhour' ? 0.55 : 1;
     this.applyDifficulty();
-    this.sim.state.copsEnabled = this.save !== null && this.save.tutorialStep !== 0;
+    this.sim.state.copsEnabled = this.copsOn;
+  }
+
+  /** No police until a new driver has finished a first event: nobody learns to steer while being chased. */
+  private get copsOn(): boolean {
+    const stats = this.save?.stats;
+    return !!stats && Object.keys(stats).some((k) => k === 'wins' || k.startsWith('lost:'));
   }
 
   private applyDifficulty(): void {

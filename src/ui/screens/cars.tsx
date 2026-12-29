@@ -325,6 +325,7 @@ export function Garage({ banked }: { banked: number }) {
         <div class="side">
           <Tabs tabs={TABS} value={tab} onChange={setTab} label="Garage sections" />
           <div class="scroll panel" key={tab}>
+            {tab === 'upgrades' && <p class="note howto">Spend cash on parts to make your car faster.</p>}
             {tab === 'upgrades' && <Upgrades owned={owned} def={def} />}
             {tab === 'cars' && (
               <div class="carlist">
@@ -427,7 +428,7 @@ function Banked({ amount }: { amount: number }) {
     <div class="banked" role="status">
       <p class="eyebrow">Safe in the garage</p>
       <b>+{num(amount)}</b>
-      <span>Rep banked</span>
+      <span>Rep banked. Police can't take it now.</span>
     </div>
   );
 }

@@ -147,7 +147,7 @@ export function PreRace() {
           )}
           <div class="actions">
             <Btn kind="go" auto onClick={() => actions.startEvent(def.id)}>
-              Start race
+              {def.rivals > 0 ? 'Start race' : 'Start'}
             </Btn>
             <Btn onClick={actions.back}>Not now</Btn>
           </div>
@@ -191,6 +191,9 @@ export function Results() {
   const rep = useCountUp(r?.result.rep ?? 0, 800);
   if (!r) return <section class="screen" />;
   const { result, def } = r;
+  let finished = save?.stats.wins ?? 0;
+  for (const [k, n] of Object.entries(save?.stats ?? {})) if (k.startsWith('lost:')) finished += n;
+  const firstEver = finished === 1;
   const units = store.settings.value.units;
   const racing = result.standings.length > 1;
   // Blindhour rep is not banked yet, so the level bar only moves when it was.
@@ -245,6 +248,7 @@ export function Results() {
             <b>+{num(rep)}</b>
           </p>
           {!banked && result.rep > 0 && <p class="note">Reach a garage to keep it.</p>}
+          {firstEver && <p class="note">Cash buys parts and cars. Rep raises your level and opens new events.</p>}
           {banked && (
             <div class="levelbar">
               <span>Level {level}</span>
@@ -293,6 +297,7 @@ export function Outcome({ kind }: { kind: 'busted' | 'escaped' }) {
   const bounty = useCountUp(o?.bounty ?? 0, 500);
   const got = useCountUp(o?.repGained ?? 0, 800);
   const busted = kind === 'busted';
+  const first = store.save.value?.stats.busts === 1;
   return (
     <section class={`screen screen-outcome ${kind}${store.settings.value.reduceFlashing ? ' calm' : ''}`}>
       <div class="outcome">
@@ -303,7 +308,7 @@ export function Outcome({ kind }: { kind: 'busted' | 'escaped' }) {
             <HeatPips level={o.heat} />
             <dl class="pay">
               <div>
-                <dt>Bounty</dt>
+                <dt>{busted ? 'Bounty on you' : 'Bounty'}</dt>
                 <dd>{money(bounty)}</dd>
               </div>
               {busted ? (
@@ -326,9 +331,9 @@ export function Outcome({ kind }: { kind: 'busted' | 'escaped' }) {
             </dl>
             <p class="note">
               {busted
-                ? o.repLost > 0
-                  ? 'Only unbanked rep is lost. Visit a garage sooner next time.'
-                  : 'Your banked rep is safe.'
+                ? `${
+                    first ? 'Police arrest you if you stop or get boxed in near them. ' : ''
+                  }${o.repLost > 0 ? 'Only unbanked rep is lost.' : 'Your banked rep is safe.'} You restart by a garage.`
                 : 'Rep is safe once you reach a garage.'}
             </p>
           </>

@@ -84,7 +84,7 @@ export function Call() {
   );
 }
 
-const AUTO_GAS_LESSON = 'Your car speeds up by itself. Press **BRAKE** to slow down.';
+const AUTO_GAS_LESSON = 'The gas is automatic. You steer and brake.';
 
 export function Tutorial() {
   const { store } = useUi();

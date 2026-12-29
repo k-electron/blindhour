@@ -57,6 +57,7 @@ const STICK_DEADZONE = 0.12;
 const TRIGGER_DEADZONE = 0.05;
 const BUTTONS = 17;
 const AXES = 4;
+const AUTO_GAS_DELAY = 1.5;
 const AXIS_CODES = ['Axis0-', 'Axis0+', 'Axis1-', 'Axis1+', 'Axis2-', 'Axis2+', 'Axis3-', 'Axis3+'];
 const PAD_CODES = Array.from({ length: BUTTONS }, (_, i) => `Pad${i}`);
 
@@ -101,6 +102,9 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
   let tilt = 0;
   let steer = 0;
   let enabled = true;
+  /** Seconds since driving began or resumed, and whether a finger has been on a control since. */
+  let since = 0;
+  let touched = false;
   let raf = 0;
 
   const emit = (action: PressAction, down: boolean): void => {
@@ -147,6 +151,7 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
   // ---------- touch ----------
   const press = (id: number, control: Touch | 'lookback', target: HTMLElement): void => {
     pointers.set(id, { control, el: target });
+    touched = true;
     target.classList.add('is-down');
     if (control === 'lookback') emit('lookback', true);
     else touchCount[control]++;
@@ -339,7 +344,10 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
     const s = settings();
     let throttle = Math.max(held('throttle'), touchCount.throttle > 0 ? 1 : 0);
     const brake = Math.max(held('brake'), touchCount.brake > 0 ? 1 : 0);
-    if (device.value === 'touch' && s.autoThrottle) throttle = brake > 0 ? 0 : 1;
+    // Automatic gas waits a moment after a cutscene, menu or resume, unless a thumb is already there.
+    since += dt;
+    if (device.value === 'touch' && s.autoThrottle)
+      throttle = brake === 0 && (touched || since > AUTO_GAS_DELAY) ? 1 : 0;
     out.throttle = throttle;
     out.brake = brake;
     out.handbrake = held('handbrake') > 0.5 || touchCount.handbrake > 0;
@@ -423,6 +431,9 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
       if (enabled === on) return;
       enabled = on;
       if (!on) drop();
+      since = 0;
+      // Fingers still on a control carry over a resume.
+      touched = pointers.size > 0;
     },
     dispose() {
       cancelAnimationFrame(raf);

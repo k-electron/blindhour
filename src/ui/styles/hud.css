@@ -859,73 +859,133 @@
   stroke: none;
 }
 
-/* ---------- touch layout: map up top, controls own the bottom corners ---------- */
+/* ---------- short windows ---------- */
+@media (max-height: 600px) {
+  .mapbox {
+    width: min(9rem, 27vh);
+  }
+  .mapbox canvas {
+    width: min(8.75rem, 26vh);
+    height: min(8.75rem, 26vh);
+  }
+  .speedo {
+    width: min(11rem, 32vh);
+    height: min(11rem, 32vh);
+  }
+  .readout b {
+    font-size: 3.25rem;
+  }
+  .gear small,
+  .nitro-label {
+    display: none;
+  }
+  .gear {
+    bottom: 0.25rem;
+  }
+  .gear b {
+    font-size: 1.5rem;
+  }
+  .call {
+    bottom: calc(var(--pb) + 12rem);
+    width: 20rem;
+  }
+  .call-line {
+    font-size: var(--sm);
+  }
+  .tutorial {
+    display: flex;
+    align-items: baseline;
+    gap: 0.625rem;
+    line-height: 1.5;
+    padding-block: 0.25rem;
+  }
+  .count.on {
+    font-size: 7rem;
+  }
+}
+
+/* ---------- touch layout: corners and the top strip only. The car and the road stay clear. ---------- */
+.dev-touch .hud {
+  --map: 5.5rem;
+}
 .dev-touch .mapbox {
   top: var(--pt);
   bottom: auto;
-  width: 7.5rem;
+  width: var(--map);
 }
 .dev-touch .mapbox canvas {
-  width: 7.25rem;
-  height: 7.25rem;
+  width: var(--map);
+  height: var(--map);
 }
 .dev-touch .mapbox .place {
   display: none;
 }
-.dev-touch .topleft {
-  left: calc(var(--pl) + 8.5rem);
-}
-.dev-touch .topright {
-  width: 18rem;
-}
-.dev-touch .topmid {
-  width: min(24rem, 36vw);
-}
+/* plain digits beside the map; the nitro tank is drawn on the NITRO button */
 .dev-touch .speedo {
+  left: calc(var(--pl) + var(--map) + 0.625rem);
   right: auto;
-  left: 50%;
-  translate: -50% 0;
-  width: 9.5rem;
-  height: 9.5rem;
+  top: var(--pt);
+  bottom: auto;
+  width: auto;
+  height: auto;
+}
+.dev-touch .speedo canvas,
+.dev-touch .gear,
+.dev-touch .nitro-label {
+  display: none;
+}
+.dev-touch .readout {
+  position: static;
+  align-items: flex-start;
 }
 .dev-touch .readout b {
-  font-size: 3rem;
+  font-size: 2.25rem;
+  padding: 0;
 }
 .dev-touch .readout small {
   font-size: var(--xs);
 }
-.dev-touch .gear {
-  bottom: 0.125rem;
+.dev-touch .topleft {
+  left: var(--pl);
+  top: calc(var(--pt) + var(--map) + 0.625rem);
 }
-.dev-touch .gear small,
-.dev-touch .nitro-label {
-  display: none;
+.dev-touch .topright {
+  width: 12rem;
+  gap: 0.375rem;
 }
-.dev-touch .gear b {
-  font-size: 1.5rem;
+.dev-touch .topmid {
+  width: min(27rem, calc(100vw - 26rem));
+  gap: 0.25rem;
 }
 .dev-touch .bottommid {
-  bottom: calc(var(--pb) + 10rem);
+  bottom: var(--pb);
+  width: max-content;
+  max-width: calc(100vw - 29rem);
+  gap: 0.25rem;
+  white-space: normal;
 }
-.dev-touch .call {
-  top: calc(var(--pt) + 8rem);
-  bottom: auto;
-  width: 19rem;
-}
-.dev-touch .call-line {
-  font-size: var(--sm);
+.dev-touch .prompt.on {
+  font-size: var(--md);
+  line-height: 1.1;
+  padding: 0.25rem 1.25rem !important;
 }
 .dev-touch .center {
-  top: 26%;
+  top: 22%;
 }
 .dev-touch .count.on {
-  font-size: 7rem;
+  font-size: 5rem;
+}
+.dev-touch .wrong.on {
+  font-size: 2.25rem;
+}
+.dev-touch .race.on {
+  column-gap: 0.625rem;
 }
 .dev-touch .race .progress {
-  width: 9rem;
+  width: 7rem;
 }
 .dev-touch .posbox b {
-  font-size: 3.25rem;
+  font-size: 2.75rem;
 }
 .dev-touch .posbox span {
   font-size: var(--lg);
@@ -939,32 +999,31 @@
 }
 .dev-touch .roam b,
 .dev-touch .scorebox b {
-  font-size: 1.75rem;
+  font-size: 1.5rem;
 }
-.dev-touch .tutorial {
+.dev-touch .police .state {
   font-size: var(--sm);
-  padding: 0.25rem 1.25rem 0.375rem;
-}
-.dev-touch .toast {
-  min-width: 0;
-  width: 17rem;
-}
-.dev-touch .toast-body {
-  font-size: var(--xs);
 }
 .dev-touch .police .heat-pips svg {
   width: 1.15rem;
   height: 1.4rem;
 }
+.dev-touch .meter.on {
+  width: 10rem;
+}
+.dev-touch .drift.on {
+  display: flex !important;
+  align-items: baseline;
+  gap: 0.375rem;
+}
 .dev-touch .drift b {
-  font-size: 2.25rem;
+  font-size: 2rem;
 }
 .dev-touch .drift i {
   font-size: var(--lg);
 }
-.dev-touch .topmid {
-  width: min(18.5rem, 30vw);
-  gap: 0.375rem;
+.dev-touch .dcombo {
+  display: none;
 }
 .dev-touch .objective.on {
   display: block !important;
@@ -976,16 +1035,81 @@
   height: 0.45rem;
   margin-right: 0.5rem;
 }
+/* one message at a time under the objective: a call, else a notice, else the lesson */
+.dev-touch .tutorial {
+  display: block;
+  font-size: var(--sm);
+  line-height: 1.35;
+  padding: 0.25rem 1rem;
+}
+.dev-touch .tutorial .eyebrow {
+  display: none;
+}
+.hud.nolesson .tutorial,
+.dev-touch .tutorial:has(~ .call),
+.dev-touch .tutorial:has(~ .toasts .toast) {
+  display: none;
+}
+.dev-touch .call {
+  position: static;
+  display: block;
+  width: 100%;
+  padding: 0.25rem 0.75rem 0.375rem !important;
+  text-align: left;
+}
+.dev-touch .call-head {
+  display: inline;
+  margin-right: 0.5rem;
+}
+.dev-touch .call-head b {
+  font-size: var(--md);
+}
+.dev-touch .call-head small,
+.dev-touch .wave {
+  display: none;
+}
+.dev-touch .call-line {
+  font-size: var(--sm);
+  line-height: 1.3;
+}
+.dev-touch .call.text .call-line {
+  padding: 0 0.375rem;
+}
 .dev-touch .topmid .toasts {
   align-items: center;
 }
 .dev-touch .topmid .toast {
   width: 100%;
+  min-width: 0;
+  padding-block: 0.2rem 0.3rem;
 }
-.dev-touch .topmid .toast ~ .toast ~ .toast,
-.dev-touch .topmid .tutorial ~ .toasts .toast ~ .toast {
+.dev-touch .topmid .toast ~ .toast,
+.dev-touch .topmid .call ~ .toasts .toast.tip {
   display: none;
 }
-.dev-touch .wave {
+.dev-touch .toast-body {
+  font-size: var(--xs);
+}
+.dev-touch .toast-kind {
   display: none;
+}
+
+/* ---------- nitro tank on the button ---------- */
+.pad.nitro::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
+  border-radius: 50%;
+  background: linear-gradient(to top, rgba(54, 224, 255, 0.38) var(--nitro, 100%), transparent var(--nitro, 100%));
+}
+
+/* ---------- first pursuit ---------- */
+.police .cophint {
+  display: none;
+  font-weight: 600;
+  font-size: var(--sm);
+}
+.police .cophint.on {
+  display: block;
 }
