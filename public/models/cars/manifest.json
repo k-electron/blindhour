@@ -1,0 +1,90 @@
+{
+ "format": {
+  "axes": "+Z forward, +Y up, +X left, metres. Origin on the ground at the middle of the wheelbase.",
+  "uv": "body material only. TEXCOORD_0 = side projection (u: tail 0 -> nose 1, v: ground 0 -> roof 1). TEXCOORD_1 = top projection (u: tail 0 -> nose 1, v: right side 0 -> left side 1).",
+  "lod1": "Single mesh incl. static wheels (do not add wheels). COLOR_0 encodes the material: white body, blue glass, black trim, grey chrome, yellow head, red tail, magenta lightbar_r, cyan lightbar_b.",
+  "addons": "spoiler_1..3 and kit_1..2 nodes are all visible in the file: hide them, show at most one of each.",
+  "wheels": "wheels.glb parts share one unit: tyre outer radius 1, width 1, outer face +X. Scale by (width, radius, radius) from the wheel_* extras; rotate right-hand wheels PI about Y. rim_1..6, tyre, disc spin; caliper does not.",
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (needs MeshoptDecoder; mesh nodes carry dequantisation transforms, so apply matrixWorld if you pull geometry out)."
+ },
+ "wheels": {
+  "radius": 1,
+  "width": 1,
+  "rimRadius": 0.72,
+  "rims": [
+   "rim_1",
+   "rim_2",
+   "rim_3",
+   "rim_4",
+   "rim_5",
+   "rim_6"
+  ],
+  "triangles": {
+   "rim_1": 1464,
+   "rim_2": 1944,
+   "rim_3": 2948,
+   "rim_4": 1536,
+   "rim_5": 1616,
+   "rim_6": 2016,
+   "tyre": 2232,
+   "disc": 944,
+   "caliper": 160
+  }
+ },
+ "cars": {
+  "hatch": {
+   "length": 4.182,
+   "width": 2.149,
+   "bodyWidth": 2.149,
+   "height": 1.472,
+   "wheelBase": 2.6,
+   "track": 1.55,
+   "wheelRadius": 0.325,
+   "wheelWidth": 0.23,
+   "zMin": -2.033,
+   "zMax": 2.15,
+   "triangles": {
+    "lod0": 22426,
+    "addons": 3278,
+    "lod1": 2748
+   },
+   "kind": "player"
+  },
+  "coupe": {
+   "length": 4.483,
+   "width": 2.033,
+   "bodyWidth": 2.033,
+   "height": 1.283,
+   "wheelBase": 2.55,
+   "track": 1.52,
+   "wheelRadius": 0.32,
+   "wheelWidth": 0.235,
+   "zMin": -2.255,
+   "zMax": 2.229,
+   "triangles": {
+    "lod0": 24240,
+    "addons": 3278,
+    "lod1": 2780
+   },
+   "kind": "player"
+  },
+  "super": {
+   "length": 4.509,
+   "width": 2.19,
+   "bodyWidth": 2.19,
+   "height": 1.16,
+   "wheelBase": 2.68,
+   "track": 1.68,
+   "wheelRadius": 0.34,
+   "wheelWidth": 0.29,
+   "zMin": -2.14,
+   "zMax": 2.369,
+   "triangles": {
+    "lod0": 21626,
+    "addons": 3278,
+    "lod1": 2612
+   },
+   "kind": "player"
+  }
+ }
+}
