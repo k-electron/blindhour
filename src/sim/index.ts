@@ -106,6 +106,7 @@ export function createSim(world: World, opts: SimOptions): Sim {
     wetness: 1,
     trafficDensity: 1,
     copsEnabled: true,
+    copEase: 1,
     brokenProps: new Set(),
     usedBreakers: new Set(),
   };

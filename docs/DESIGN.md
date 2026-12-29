@@ -60,7 +60,7 @@ Seen speeding or racing → chase. Break line of sight → **search** (stay out 
 
 ## Events (every type explains itself in one sentence before the start)
 
-circuit · sprint · drag (timed shifts) · drift · time attack · speedtrap · knockout · escape · outlaw (wreck cops before time runs out) · touge (1v1 canyon) · delivery (don't crash) · duel (Keeper boss, multi-stage).
+circuit · sprint · drag · drift · time attack · speedtrap · knockout · escape · outlaw (wreck cops before time runs out) · touge (1v1 canyon) · delivery (don't crash) · duel (Keeper boss, multi-stage).
 
 ## Help for newcomers
 

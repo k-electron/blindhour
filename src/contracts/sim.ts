@@ -252,6 +252,8 @@ export interface SimWorld {
   wetness: number;
   trafficDensity: number;
   copsEnabled: boolean;
+  /** Player-set forgiveness: >1 makes busting slower and escaping quicker, <1 the opposite. */
+  copEase: number;
   brokenProps: Set<number>;
   usedBreakers: Set<number>;
 }

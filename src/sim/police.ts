@@ -905,7 +905,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     } else {
       const away = Math.hypot(p.x - s.lastSeen.x, p.z - s.lastSeen.z);
       const rate = (1 + clamp01((away - 60) / 160)) / (9 + 2.4 * level());
-      s.evade = Math.min(1, s.evade + rate * dt);
+      s.evade = Math.min(1, s.evade + rate * ctx.state.copEase * dt);
       if (s.evade >= 1) {
         end('escaped');
         return;
@@ -915,7 +915,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     // Busted: stopped with a unit on top of you.
     const live = !ctx.state.run || ctx.state.run.phase !== 'countdown';
     if (live && close > 0 && Math.abs(p.speed) < 4) {
-      s.busted += (dt / (4.6 - 0.5 * level())) * (1 + 0.3 * (close - 1));
+      s.busted += (dt / ((4.6 - 0.5 * level()) * ctx.state.copEase)) * (1 + 0.3 * (close - 1));
     } else if (close === 0 || Math.abs(p.speed) > 7) s.busted -= dt * 0.7;
     s.busted = clamp01(s.busted);
     if (s.busted >= 1) {

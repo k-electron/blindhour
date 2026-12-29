@@ -90,6 +90,7 @@ export class Game implements GameActions {
   private near: { kind: 'garage' | 'shop'; poi: Poi } | { kind: 'event'; def: EventDef } | null = null;
   private toastId = 0;
   private roamDelay = 0;
+  private lastNag = 0;
   private water = 0;
   private lookback = false;
 
@@ -318,6 +319,10 @@ export class Game implements GameActions {
     this.updateMusic();
     const free = !sim.run && sim.pursuit.phase === 'none';
     this.roamDelay = free ? this.roamDelay + 0.25 : 0;
+    if (free && save.nightRep > 400 + save.level * 120 && this.time - this.lastNag > 300) {
+      this.lastNag = this.time;
+      this.narrator.bark(BARKS['night-bank-reminder'], 30);
+    }
     if (this.roamDelay > 3 && !this.narrator.busy) this.trigger('roam');
     this.autosave += 0.25;
     if (this.autosave > 20 && free) this.persist();
@@ -346,7 +351,13 @@ export class Game implements GameActions {
     this.renderer.setAtmosphere(t, w, instant);
     this.sim.state.wetness = gripFor(t, w);
     this.sim.state.trafficDensity = t === 'blindhour' ? 0.55 : 1;
+    this.applyDifficulty();
     this.sim.state.copsEnabled = this.save !== null && this.save.tutorialStep !== 0;
+  }
+
+  private applyDifficulty(): void {
+    const d = this.store.settings.value.difficulty;
+    this.sim.state.copEase = d === 'easy' ? 1.6 : d === 'hard' ? 0.8 : 1;
   }
 
   private aimCamera(screen: Screen): void {
@@ -452,13 +463,17 @@ export class Game implements GameActions {
         break;
       case 'cop-wrecked':
         stat('copsWrecked');
+        this.narrator.bark(BARKS['cop-wrecked'], 20);
         this.earnRep(60);
         break;
       case 'breaker':
         stat('breakers');
+        this.narrator.bark(BARKS.breaker, 0);
         break;
       case 'spike':
-        if (e.agent === 0) this.input.rumble(1, 400);
+        if (e.agent !== 0) break;
+        this.input.rumble(1, 400);
+        this.narrator.bark(BARKS.spiked, 0);
         break;
       case 'radio':
         this.toast({ kind: 'radio', title: 'Night Division', body: e.line, ttl: 4 });
@@ -1161,6 +1176,7 @@ export class Game implements GameActions {
     const s = { ...this.store.settings.value, ...patch };
     this.store.settings.value = s;
     writeSettings(localStorage, s);
+    this.applyDifficulty();
     this.renderer.applySettings(s);
     this.audio.applySettings(s);
   }
