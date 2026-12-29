@@ -26,7 +26,8 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
 }
 export const loadGhost = (eventId: string) => tx<GhostTrack | undefined>('readonly', (s) => s.get(eventId));
 export const clearGhosts = () => tx('readwrite', (s) => s.clear());
-export async function saveGhostIfBest(track: GhostTrack): Promise<void> {
+/** `fits` tells whether a stored line belongs to today's course: a line from an older course never blocks a new one. */
+export async function saveGhostIfBest(track: GhostTrack, fits: (t: GhostTrack) => boolean): Promise<void> {
   const old = await loadGhost(track.eventId);
-  if (!old || track.time < old.time) await tx('readwrite', (s) => s.put(track, track.eventId));
+  if (!old || track.time < old.time || !fits(old)) await tx('readwrite', (s) => s.put(track, track.eventId));
 }

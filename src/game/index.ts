@@ -24,6 +24,7 @@ import { STEP } from '../contracts/sim';
 import type { Poi, RoadHit, World } from '../contracts/world';
 import { clamp, damp } from '../core/math';
 import { createSim, type Sim } from '../sim';
+import { ghostFits } from '../sim/ghost';
 import type { Input } from '../ui/bindings';
 import type { UiStore } from '../ui/store';
 import { Advisor } from './advisor';
@@ -660,11 +661,15 @@ export class Game implements GameActions {
     const turn = ++this.launching;
     const save = this.save;
     let ghost: Awaited<ReturnType<typeof loadGhost>> = null;
-    if (def.id === 'final-pale')
+    if (def.id === 'final-pale') {
+      const course = this.world.route(def.waypoints, false);
       for (const src of GHOST_SOURCES) {
-        ghost = await loadGhost(src);
-        if (ghost) break;
+        const track = await loadGhost(src);
+        if (!track || !course || !ghostFits(course, track)) continue;
+        ghost = track;
+        break;
       }
+    }
     // The player may have quit or picked something else while the recording loaded.
     if (turn !== this.launching || save !== this.save || this.store.screen.value === 'title') return;
     this.lastEvent = def;
@@ -755,7 +760,10 @@ export class Game implements GameActions {
     const newBest = won && (prev === undefined || (timed ? value < prev : value > prev));
     if (newBest) save.bestTimes[def.id] = value;
     const rec = this.sim.recording();
-    if (rec && won) void saveGhostIfBest({ ...rec, eventId: def.id, time: result.time });
+    // Only the lines the Pale Car can drive are worth keeping.
+    const course = GHOST_SOURCES.includes(def.id) ? this.world.route(def.waypoints, false) : null;
+    if (rec && won && course)
+      void saveGhostIfBest({ ...rec, eventId: def.id, time: result.time }, (t) => ghostFits(course, t));
     this.refreshProgress();
     const unlocked = this.store.available.value.filter((id) => !before.has(id)).map((id) => eventById(id)?.name ?? id);
     this.store.results.value = {
