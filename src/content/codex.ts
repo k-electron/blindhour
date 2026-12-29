@@ -83,6 +83,12 @@ export const CODEX: CodexEntry[] = [
   ),
   entry(
     'basics',
+    'difficulty',
+    'Difficulty',
+    'Settings has three levels. **Relaxed** makes rivals easier to beat and is the place to start if racing games are new to you. **Standard** is a fair fight. **Ruthless** is not. Change it whenever you like.',
+  ),
+  entry(
+    'basics',
     'saving',
     'Saving',
     'The game saves itself after events, purchases and garage visits. Your save lives in this browser on this device. Clearing the browser data for the site deletes it.',
@@ -99,7 +105,7 @@ export const CODEX: CodexEntry[] = [
     'driving',
     'controls',
     'All the controls',
-    '- Gas [[key:throttle]]\n- Brake and reverse [[key:brake]]\n- Steer [[key:left]] [[key:right]]\n- Drift (handbrake) [[key:handbrake]]\n- Nitro [[key:nitro]]\n- Back on road [[key:reset]]\n- Camera [[key:camera]]\n- Look back [[key:lookback]]\n- Use a door or start an event [[key:interact]]\n- Map [[key:map]]\n- Codex [[key:codex]]\n- Pause [[key:pause]]\n\nYou can change keys and buttons in Settings. Controllers and touch screens work too.',
+    '- Gas [[key:throttle]]\n- Brake and reverse [[key:brake]]\n- Steer [[key:left]] [[key:right]]\n- Drift (handbrake) [[key:handbrake]]\n- Nitro [[key:nitro]]\n- Back on road [[key:reset]]\n- Camera [[key:camera]]\n- Look back [[key:lookback]]\n- Use a door or start an event [[key:interact]]\n- Map [[key:map]]\n- Codex [[key:codex]]\n- Pause [[key:pause]]\n\nYou can change keys and buttons in Settings. Controllers and touch screens work too. On touch, Settings also offers three ways to steer, bigger buttons and automatic gas.',
   ),
   entry(
     'driving',
@@ -260,7 +266,7 @@ export const CODEX: CodexEntry[] = [
     'police',
     'breakers',
     'Pursuit breakers',
-    'A **breaker** is a big marked structure: a gas station canopy, scaffolding, a billboard, a crane load, a water tower. Drive through its base and it collapses behind you, stopping the police close by. Each takes a while to reset. They show on the map once a chase is on.',
+    'A **breaker** is a big marked structure: a gas station canopy, scaffolding, a billboard, a crane load, a water tower. Drive through its base and it collapses behind you, stopping the police close by. Each takes a while to reset. Watch for them at the roadside during a chase.',
   ),
   entry(
     'police',
@@ -304,7 +310,7 @@ export const CODEX: CodexEntry[] = [
     'garage',
     'buying',
     'Buying cars',
-    'The dealer lists cars you can buy once your level is high enough. A new car is not always better than your upgraded one. Story cars, including the cars you win from Keepers, cannot be bought.',
+    'Drive to a car shop, **Red Door Customs** in Lantern Row or **Halcyon Parts Exchange** in The Crown, and press [[key:interact]] to see what is for sale. Cars appear once your level is high enough. A new car is not always better than your upgraded one. Story cars, including the cars you win from Keepers, cannot be bought.',
   ),
   entry(
     'garage',
@@ -668,7 +674,13 @@ export const TIPS: Tip[] = [
     'You can afford a part. Tires first if you keep sliding, engine if you keep getting dropped.',
     'upgrades',
   ),
-  tip('new-car', 'cash-for-car', 35, 'You have the money for a new car. Have a look at the dealer.', 'buying'),
+  tip(
+    'new-car',
+    'cash-for-car',
+    35,
+    'You have the money for a new car. Red Door Customs, in the old town. Go and look.',
+    'buying',
+  ),
   tip(
     'dusk',
     'first-dusk',
