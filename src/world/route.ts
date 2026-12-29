@@ -271,8 +271,8 @@ export function createRouter(nodes: RoadNode[], edges: RoadEdge[], world: Pick<W
     if (points.length < 2) return null;
     const snaps: Snap[] = [];
     for (const p of points) {
-      // Waypoints carry no height, so prefer the ground level.
-      const r = world.nearestRoad(p.x, p.z, 8, 40, hit) ?? world.nearestRoad(p.x, p.z, 120, 2000, hit);
+      // Waypoints carry no height: snap by distance in plan only (a NaN hint adds no height penalty).
+      const r = world.nearestRoad(p.x, p.z, Number.NaN, 2000, hit);
       if (!r) return null;
       snaps.push({ edge: r.edge, s: r.s });
     }
