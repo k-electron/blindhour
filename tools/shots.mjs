@@ -47,7 +47,13 @@ mkdirSync(opt.out, { recursive: true });
 
 const browser = await chromium.launch({
   channel: 'chromium',
-  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader'],
+  args: [
+    '--enable-unsafe-webgpu',
+    '--enable-features=Vulkan',
+    '--use-webgpu-adapter=swiftshader',
+    '--use-angle=vulkan',
+    '--use-vulkan=swiftshader',
+  ],
 });
 try {
   const page = await browser.newPage({ viewport: { width: Number(size[1]), height: Number(size[2]) } });
