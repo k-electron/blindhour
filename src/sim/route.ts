@@ -1,0 +1,128 @@
+/** Geometry over an event Route: sampling, projection, curvature, racing line and speed profile. */
+
+import type { Route } from '../contracts/world';
+import { clamp, wrapAngle } from '../core/math';
+import { newPose, type Pose, samplePolyline, segmentAt } from './roadnet';
+
+export interface RouteInfo {
+  route: Route;
+  /** Sample count. */
+  n: number;
+  /** Signed curvature 1/m, + = turning left (heading increasing). */
+  curve: Float32Array;
+  /** Racing line offset from the centreline, + = right. */
+  line: Float32Array;
+}
+
+export function wrapS(route: Route, s: number): number {
+  if (!route.closed) return clamp(s, 0, route.length);
+  const v = s % route.length;
+  return v < 0 ? v + route.length : v;
+}
+
+export function sampleRoute(route: Route, s: number, out: Pose): number {
+  return samplePolyline(route.pts, route.cum, wrapS(route, s), out);
+}
+
+export const widthAt = (route: Route, s: number) => route.width[segmentAt(route.cum, wrapS(route, s))] as number;
+
+export interface Projection {
+  i: number;
+  s: number;
+  /** + = right of the route direction. */
+  lateral: number;
+  d2: number;
+}
+export const newProjection = (): Projection => ({ i: 0, s: 0, lateral: 0, d2: 0 });
+
+function testSegment(route: Route, i: number, x: number, z: number, out: Projection): void {
+  const p = route.pts;
+  const a = i * 3;
+  const x0 = p[a] as number;
+  const z0 = p[a + 2] as number;
+  const dx = (p[a + 3] as number) - x0;
+  const dz = (p[a + 5] as number) - z0;
+  const l2 = dx * dx + dz * dz;
+  if (l2 < 1e-6) return;
+  const t = clamp(((x - x0) * dx + (z - z0) * dz) / l2, 0, 1);
+  const ex = x - x0 - dx * t;
+  const ez = z - z0 - dz * t;
+  const d2 = ex * ex + ez * ez;
+  if (d2 >= out.d2) return;
+  const len = Math.sqrt(l2);
+  out.d2 = d2;
+  out.i = i;
+  out.s = (route.cum[i] as number) + len * t;
+  out.lateral = (-ex * dz + ez * dx) / len;
+}
+
+/** Closest point on the route near segment `hint`. Pass hint < 0 to search everything. */
+export function project(route: Route, x: number, z: number, hint: number, out: Projection): Projection {
+  const segs = route.cum.length - 1;
+  out.d2 = Number.POSITIVE_INFINITY;
+  if (hint >= 0) {
+    for (let k = -4; k <= 14; k++) {
+      let i = hint + k;
+      if (route.closed) i = ((i % segs) + segs) % segs;
+      else if (i < 0 || i >= segs) continue;
+      testSegment(route, i, x, z, out);
+    }
+    // Only search the whole course when well away from where we were.
+    if (out.d2 < 30 * 30) return out;
+  }
+  for (let i = 0; i < segs; i++) testSegment(route, i, x, z, out);
+  return out;
+}
+
+const a = newPose();
+const b = newPose();
+const c = newPose();
+
+export function analyse(route: Route): RouteInfo {
+  const n = route.cum.length;
+  const curve = new Float32Array(n);
+  const smooth = new Float32Array(n);
+  const line = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = route.cum[i] as number;
+    if (!route.closed && (s < 8 || s > route.length - 8)) continue;
+    sampleRoute(route, s - 8, a);
+    sampleRoute(route, s, b);
+    sampleRoute(route, s + 8, c);
+    const h0 = Math.atan2(b.x - a.x, b.z - a.z);
+    const h1 = Math.atan2(c.x - b.x, c.z - b.z);
+    curve[i] = wrapAngle(h1 - h0) / 8;
+  }
+  const at = (arr: Float32Array, i: number) =>
+    arr[route.closed ? ((i % (n - 1)) + (n - 1)) % (n - 1) : clamp(i, 0, n - 1)] as number;
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let k = -3; k <= 3; k++) sum += at(curve, i + k);
+    smooth[i] = sum / 7;
+  }
+  for (let i = 0; i < n; i++) {
+    // Wide on the way in, tight at the apex: inside of the turn now, minus the turn that is coming.
+    const want = -at(smooth, i) * 22 + at(smooth, i + 6) * 12;
+    line[i] = clamp(want, -1, 1) * Math.max(0, (route.width[i] as number) / 2 - 2.2);
+  }
+  return { route, n, curve, line };
+}
+
+/** Target speed at every sample: corner limit, then worked backwards so there is room to brake. */
+export function speedProfile(info: RouteInfo, lateral: number, decel: number, top: number): Float32Array {
+  const { route, curve, n } = info;
+  const v = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = Math.abs(curve[i] as number);
+    v[i] = Math.min(top, Math.sqrt(lateral / Math.max(k, 1e-4)));
+  }
+  for (let pass = 0; pass < (route.closed ? 2 : 1); pass++) {
+    if (route.closed) v[n - 1] = Math.min(v[n - 1] as number, v[0] as number);
+    for (let i = n - 2; i >= 0; i--) {
+      const ds = (route.cum[i + 1] as number) - (route.cum[i] as number);
+      const next = v[i + 1] as number;
+      v[i] = Math.min(v[i] as number, Math.sqrt(next * next + 2 * decel * ds));
+    }
+  }
+  return v;
+}
