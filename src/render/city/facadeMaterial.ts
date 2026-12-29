@@ -66,6 +66,59 @@ function lampTint(h: N, cool: N): N {
   return mix(c, tv, step(0.955, h));
 }
 
+export interface Wall {
+  u: N;
+  v: N;
+  /** Wall width and height in metres. */
+  W: N;
+  H: N;
+  cw: N;
+  ch: N;
+  win: N;
+  seed: N;
+  glass: N;
+  park: N;
+  ware: N;
+  shopfronts: N;
+}
+
+/**
+ * The windows of one wall: where they are, which are lit and in what colour. The detailed blocks
+ * and the far skyline both use it, so nothing moves or changes size when a block streams in.
+ */
+export function windowGrid(w: Wall) {
+  const bottom = mix(float(0.7), float(4.5), w.shopfronts);
+  const cols = floor(w.W.div(max(w.cw, 0.1)));
+  const cu = w.u.sub(w.W.sub(cols.mul(w.cw)).mul(0.5)).div(max(w.cw, 0.1));
+  const cv = w.v.sub(bottom).div(max(w.ch, 0.1));
+  const fwu = fwidth(cu).add(0.0001);
+  const fwv = fwidth(cv).add(0.0001);
+  const rows = floor(w.H.sub(bottom).sub(0.4).div(max(w.ch, 0.1)));
+  const inGrid = step(0, cu).mul(step(cu, cols)).mul(step(0, cv)).mul(step(cv, rows));
+  // warehouses only have a high strip
+  const valid = inGrid.mul(step(0.01, w.win.x)).mul(mix(float(1), step(rows.sub(1.01), cv), w.ware));
+  const id = vec2(floor(cu), floor(cv));
+  const fx = fract(cu).sub(0.5);
+  const fy = fract(cv).sub(0.5);
+  const pane = band(fx, w.win.x, fwu)
+    .mul(band(fy, w.win.y, fwv))
+    .mul(valid);
+  const far = smoothstep(0.22, 0.65, max(fwu, fwv));
+  const area = w.win.x.mul(w.win.y).mul(4);
+  const h = hash21(id.add(vec2(w.seed.mul(3), w.seed.mul(7))));
+  const floorBias = hash21(vec2(id.y, w.seed.add(41)))
+    .mul(1.5)
+    .add(0.25);
+  const isLit = step(h, U.lit.mul(floorBias).mul(mix(float(1), float(0.8), w.glass)));
+  const cool = mix(float(0.25), float(0.8), w.glass.add(w.park).min(1));
+  const tint = lampTint(hash21(id.add(vec2(w.seed.mul(5).add(17), 3.7))), cool).toVar();
+  const power = mix(0.3, 1.25, fract(h.mul(17.3)));
+  // beyond the pixel grid keep some blockiness, so distant towers still sparkle
+  const coarse = hash21(floor(vec2(cu.div(2), cv)).add(w.seed));
+  const average = lampTint(float(0.5), cool).mul(0.5).mul(U.lit).mul(area).mul(valid).mul(coarse.mul(1.4).add(0.3));
+  return { cu, cv, fwu, fwv, fx, fy, valid, id, pane, far, area, h, isLit, tint, power, average };
+}
+
 /** Ray into a box room behind the pane: returns brightness of what it lands on. */
 function room(local: N, dir: N, size: N, depth: number, h: N): N {
   const inv = vec3(1).div(max(abs(dir), vec3(0.001)));
@@ -176,40 +229,24 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
     albedo.mulAssign(float(1).sub(tileRows.mul(isTiles).mul(0.4)));
 
     // --- windows ------------------------------------------------------------
-    const bottom = mix(float(0.7), float(4.5), shopfronts);
-    const cols = floor(W.div(max(cw, 0.1)));
-    const cu = u.sub(W.sub(cols.mul(cw)).mul(0.5)).div(max(cw, 0.1));
-    const cv = v.sub(bottom).div(max(ch, 0.1));
-    const fwu = fwidth(cu).add(0.0001);
-    const fwv = fwidth(cv).add(0.0001);
-    const rows = floor(H.sub(bottom).sub(0.4).div(max(ch, 0.1)));
-    const hasWin = step(0.01, win.x);
-    const inGrid = step(0, cu).mul(step(cu, cols)).mul(step(0, cv)).mul(step(cv, rows));
-    // warehouses only have a high strip
-    const valid = inGrid.mul(hasWin).mul(mix(float(1), step(rows.sub(1.01), cv), isWare));
-    const id = vec2(floor(cu), floor(cv));
-    const fx = fract(cu).sub(0.5);
-    const fy = fract(cv).sub(0.5);
-    const pane = band(fx, win.x, fwu)
-      .mul(band(fy, win.y, fwv))
-      .mul(valid);
+    const { cv, fwu, fwv, fx, fy, valid, id, pane, far, area, h, isLit, tint, power, average } = windowGrid({
+      u,
+      v,
+      W,
+      H,
+      cw,
+      ch,
+      win,
+      seed,
+      glass: isGlass,
+      park: isPark,
+      ware: isWare,
+      shopfronts,
+    });
     const frame = band(fx, win.x.add(0.045), fwu)
       .mul(band(fy, win.y.add(0.045), fwv))
       .mul(valid)
       .sub(pane);
-    const far = smoothstep(0.22, 0.65, max(fwu, fwv));
-    const area = win.x.mul(win.y).mul(4);
-
-    const h = hash21(id.add(vec2(seed.mul(3), seed.mul(7))));
-    const floorBias = hash21(vec2(id.y, seed.add(41)))
-      .mul(1.5)
-      .add(0.25);
-    const litShare = U.lit.mul(floorBias).mul(mix(float(1), float(0.8), isGlass));
-    const isLit = step(h, litShare);
-    const hb = hash21(id.add(vec2(seed.mul(5).add(17), 3.7)));
-    const cool = mix(float(0.25), float(0.8), isGlass.add(isPark).min(1));
-    const tint = lampTint(hb, cool).toVar();
-    const power = mix(0.3, 1.25, fract(h.mul(17.3)));
 
     // sill, lintel and the dark streak below each window
     const sill = band(fx, win.x.add(0.06), fwu)
@@ -225,6 +262,12 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
 
     const frameCol = mix(vec3(0.02, 0.022, 0.028), vec3(0.16, 0.15, 0.14), isBrick.add(is(style, STYLE.house)).min(1));
     albedo.assign(mix(albedo, frameCol, frame.mul(float(1).sub(far))));
+    // glazing bars on the small windows of houses
+    const bars = max(band(fx, 0.012, fwu), band(fy.sub(win.y.mul(0.3)), 0.012, fwv))
+      .mul(pane)
+      .mul(is(style, STYLE.house))
+      .mul(float(1).sub(far));
+    albedo.assign(mix(albedo, frameCol, bars));
 
     // the room, seen through near panes
     const shade = float(0.62).toVar();
@@ -244,8 +287,7 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
       });
     }
     const paneLight = tint.mul(shade).mul(power).mul(isLit);
-    const average = lampTint(float(0.5), cool).mul(0.5).mul(U.lit).mul(area).mul(valid);
-    const windowLight = mix(paneLight.mul(pane), average, far).mul(mix(0.22, 1.7, U.night));
+    const windowLight = mix(paneLight.mul(pane.sub(bars.mul(0.8))), average, far).mul(mix(0.22, 1.7, U.night));
 
     // glass: dark body, sky and city mirrored in it
     const R = reflect(V, n);

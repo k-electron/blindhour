@@ -232,7 +232,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   group.add(halo.mesh);
   const haloAt: InstancedBufferAttribute = halo.at;
 
-  const far = skyline(world, mats.skyline);
+  const far = skyline(world, mats.skyline, (i) => plans[i].shopfront);
   group.add(far);
 
   const terrain = new Terrain(world);

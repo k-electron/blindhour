@@ -78,7 +78,7 @@ const LOOKS: Record<Building['style'], Look> = {
   brick: { cw: 2.4, ch: 3.3, wx: 0.21, wy: 0.3, colors: [0x7a3b2a, 0x8a5136, 0x5d2f28, 0x93714d, 0x6b4638] },
   shop: { cw: 2.7, ch: 3.3, wx: 0.3, wy: 0.29, colors: [0x9c8f7c, 0x5f7a78, 0x8c5a52, 0xa89668, 0x6a6f86, 0x77806a] },
   warehouse: { cw: 5, ch: 2.2, wx: 0.36, wy: 0.2, colors: [0x6e747a, 0x51606b, 0x7b6a55, 0x5e6b58, 0x84857f] },
-  house: { cw: 2.9, ch: 2.9, wx: 0.2, wy: 0.27, colors: [0xb8a98f, 0x8fa3ab, 0xa9867a, 0xc2bcae, 0x7f8f7a] },
+  house: { cw: 2.5, ch: 2.3, wx: 0.22, wy: 0.27, colors: [0xb8a98f, 0x8fa3ab, 0xa9867a, 0xc2bcae, 0x7f8f7a] },
   container: {
     cw: 3,
     ch: 3,
@@ -97,6 +97,79 @@ const linear = (hex: number): [number, number, number] => {
 };
 
 const hit = {} as RoadHit;
+
+/** Wall colour, window seed and window grid of a building, shared with the far skyline. */
+export function buildingLook(b: Building) {
+  const r = rng(b.seed);
+  const look = LOOKS[b.style];
+  const base = linear(pick(r, look.colors));
+  return { base, seed: r(), cw: look.cw, ch: look.ch, wx: look.wx, wy: look.wy };
+}
+
+export interface Tier {
+  ox: number;
+  oz: number;
+  hx: number;
+  hz: number;
+  /** Top of this tier above the ground. */
+  top: number;
+}
+
+/** Towers step back as they climb; everything else is a single block. */
+export function tiersOf(b: Building): Tier[] {
+  const n = (b.style === 'tower' || b.style === 'glass') && b.h > 34 ? (b.h > 75 ? 3 : 2) : 1;
+  const r = rng(b.seed ^ 0x7131);
+  const split = n === 3 ? [0.52, 0.8, 1] : n === 2 ? [range(r, 0.55, 0.78), 1] : [1];
+  let { hx, hz } = b;
+  let ox = 0;
+  let oz = 0;
+  return split.map((share, i) => {
+    if (i) {
+      const k = range(r, 0.68, 0.84);
+      ox += range(r, -0.5, 0.5) * hx * (1 - k);
+      oz += range(r, -0.5, 0.5) * hz * (1 - k);
+      hx *= k;
+      hz *= k;
+    }
+    return { ox, oz, hx, hz, top: b.h * share };
+  });
+}
+
+const TILES = [0x5a2a22, 0x33363e, 0x4a3a30, 0x2f4a44, 0x6b3b24, 0x3d2b35];
+
+export interface House {
+  roof: 'gable' | 'hip' | 'flat';
+  /** Wall height and ridge height above the ground. */
+  eaves: number;
+  ridge: number;
+  tiles: [number, number, number];
+  porch: boolean;
+  garage: boolean;
+  fence: 'picket' | 'wall' | 'hedge' | null;
+  /** Which end of the front wall the door is at, -1 or 1. */
+  side: number;
+}
+
+export function houseOf(b: Building): House {
+  const r = rng(b.seed ^ 0x40e5);
+  const pickRoof = r();
+  const roof = pickRoof < 0.45 ? 'gable' : pickRoof < 0.76 ? 'hip' : 'flat';
+  // never so low that the walls lose their windows
+  const eaves = roof === 'flat' ? Math.max(3.5, b.h * 0.86) : Math.max(3.45, b.h * 0.66);
+  return {
+    roof,
+    eaves,
+    ridge: roof === 'flat' ? eaves : Math.max(b.h, eaves + 1.5),
+    tiles: linear(pick(r, TILES)),
+    porch: r() < 0.6,
+    garage: r() < 0.55,
+    fence: pick(r, ['picket', 'wall', 'hedge', null] as const),
+    side: r() < 0.5 ? -1 : 1,
+  };
+}
+
+/** Height of the shallow roof on a warehouse. */
+export const warehouseRise = (b: Building) => Math.min(3, Math.min(b.hx, b.hz) * 0.22);
 
 /** World-space direction of wall `f` (0 +z, 1 +x, 2 -z, 3 -x). */
 function faceNormal(rot: number, f: number): [number, number] {
@@ -372,66 +445,58 @@ export function buildBuilding(world: World, index: number, plan: Plan, atlas: At
   if (b.style === 'tank') tank(g, b, base, seed, ground, foot, out.furniture);
   else if (b.style === 'container') containers(b, r, ground, atlas, out, world_);
   else if (b.style === 'house') {
-    const eaves = ground + Math.max(2.8, b.h * 0.68);
+    const h = houseOf(b);
+    const eaves = ground + h.eaves;
     walls(0, 0, b.hx, b.hz, foot, eaves, {});
-    const ridge = ground + Math.max(b.h, eaves - ground + 1.6);
-    const tiles = linear(pick(r, [0x5a2a22, 0x33363e, 0x4a3a30, 0x2f4a44]));
     const along = b.hx >= b.hz;
     const L = (along ? b.hx : b.hz) + 0.35;
     const W = (along ? b.hz : b.hx) + 0.45;
     const P = (l: number, y: number, w: number): V3 => (along ? world_(l, y, w) : world_(w, y, -l));
-    const tail = (u: number, v: number) => [u, v, 0, 0, STYLE.tiles, seed, 0, 0, 0, 0, ...tiles];
-    for (const k of [1, -1]) {
-      const a = P(-L * k, eaves - 0.15, W * k);
-      const c = P(L * k, eaves - 0.15, W * k);
-      const d = P(L * k, ridge, 0);
-      const e = P(-L * k, ridge, 0);
-      const slant = Math.hypot(W, ridge - eaves);
-      const ux = c[0] - a[0];
-      const uz = c[2] - a[2];
-      const vx = e[0] - a[0];
-      const vy = e[1] - a[1];
-      const vz = e[2] - a[2];
-      let nx = -uz * vy;
-      let ny = uz * vx - ux * vz;
-      let nz = ux * vy;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      nx /= l;
-      ny /= l;
-      nz /= l;
-      const i = g.v(a[0], a[1], a[2], nx, ny, nz, ...tail(0, 0));
-      g.v(c[0], c[1], c[2], nx, ny, nz, ...tail(L * 2, 0));
-      g.v(d[0], d[1], d[2], nx, ny, nz, ...tail(L * 2, slant));
-      g.v(e[0], e[1], e[2], nx, ny, nz, ...tail(0, slant));
-      g.face(i, i + 1, i + 2, i + 3);
-      // gable end
-      const g0 = P((L - 0.35) * k, eaves, (W - 0.45) * k);
-      const g1 = P((L - 0.35) * k, eaves, -(W - 0.45) * k);
-      const top = P((L - 0.35) * k, ridge - 0.1, 0);
-      const [ex, ez] = [g1[0] - g0[0], g1[2] - g0[2]];
-      const el = Math.hypot(ex, ez) || 1;
-      const t = [0, 0, 0, 0, STYLE.trim, seed, 0, 0, 0, 0, ...base];
-      const j = g.v(g0[0], g0[1], g0[2], -ez / el, 0, ex / el, ...t);
-      g.v(g1[0], g1[1], g1[2], -ez / el, 0, ex / el, ...t);
-      g.v(top[0], top[1], top[2], -ez / el, 0, ex / el, ...t);
-      g.tri(j, j + 1, j + 2);
+    if (h.roof === 'flat') {
+      roof(0, 0, b.hx, b.hz, eaves, 1);
+      trim(0, eaves - 0.34, 0, b.hx + 0.22, 0.34, b.hz + 0.22, [0.45, 0.43, 0.4]);
+    } else {
+      const ridge = ground + h.ridge;
+      const low = eaves - 0.15;
+      // a hip roof pulls the ends of its ridge in; a gable runs it out to the walls
+      const R = h.roof === 'hip' ? Math.max(0, L - W) : L;
+      const tail = (u: number, v: number) => [u, v, 0, 0, STYLE.tiles, seed, 0, 0, 0, 0, ...h.tiles];
+      const slope = (pts: V3[]) => {
+        const [a, c, d] = pts;
+        const [ux, uy, uz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const [vx, vy, vz] = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const l = (Math.hypot(nx, ny, nz) || 1) * (ny < 0 ? -1 : 1);
+        nx /= l;
+        ny /= l;
+        nz /= l;
+        const i = g.count;
+        for (const p of pts)
+          g.v(p[0], p[1], p[2], nx, ny, nz, ...tail(Math.hypot(p[0] - a[0], p[2] - a[2]), p[1] - low));
+        g.tri(i, i + 1, i + 2);
+        if (pts.length === 4) g.tri(i, i + 2, i + 3);
+      };
+      for (const k of [1, -1]) {
+        slope([P(-L * k, low, W * k), P(L * k, low, W * k), P(R * k, ridge, 0), P(-R * k, ridge, 0)]);
+        if (h.roof === 'hip') slope([P(L * k, low, W * k), P(L * k, low, -W * k), P(R * k, ridge, 0)]);
+        else {
+          const g0 = P((L - 0.35) * k, eaves, (W - 0.45) * k);
+          const g1 = P((L - 0.35) * k, eaves, -(W - 0.45) * k);
+          const top = P((L - 0.35) * k, ridge - 0.1, 0);
+          const [ex, ez] = [g1[0] - g0[0], g1[2] - g0[2]];
+          const el = Math.hypot(ex, ez) || 1;
+          const t = [0, 0, 0, 0, STYLE.trim, seed, 0, 0, 0, 0, ...base];
+          const j = g.v(g0[0], g0[1], g0[2], -ez / el, 0, ex / el, ...t);
+          g.v(g1[0], g1[1], g1[2], -ez / el, 0, ex / el, ...t);
+          g.v(top[0], top[1], top[2], -ez / el, 0, ex / el, ...t);
+          g.tri(j, j + 1, j + 2);
+        }
+      }
+      trim(b.hx * 0.45, eaves, -b.hz * 0.3, 0.32, h.ridge - h.eaves + 0.6, 0.32, [0.1, 0.05, 0.035]);
     }
-    trim(b.hx * 0.45, eaves, -b.hz * 0.3, 0.35, ridge - eaves + 0.7, 0.35, [0.1, 0.05, 0.035]);
-    if (plan.front >= 0) {
-      const d = faceDepth(b, plan.front);
-      const [nx, nz] = faceNormal(b.rot, plan.front);
-      box(
-        out.furniture,
-        b.x + nx * d,
-        ground - 0.1,
-        b.z + nz * d,
-        0.6,
-        2.3,
-        0.09,
-        Math.atan2(nx, nz),
-        paint(0.06, 0.035, 0.025),
-      );
-    }
+    if (plan.front >= 0) houseFront(world, b, h, plan.front, ground, out);
   } else if (b.style === 'warehouse') {
     const eaves = ground + b.h;
     walls(0, 0, b.hx, b.hz, foot, eaves, {});
@@ -440,7 +505,7 @@ export function buildBuilding(world: World, index: number, plan: Plan, atlas: At
     const L = along ? b.hx : b.hz;
     const W = along ? b.hz : b.hx;
     const P = (l: number, y: number, w: number): V3 => (along ? world_(l, y, w) : world_(w, y, -l));
-    const ridge = eaves + Math.min(3, W * 0.22);
+    const ridge = eaves + warehouseRise(b);
     const tin: [number, number, number] = [0.1, 0.11, 0.12];
     const t = [0, 0, 0, 0, STYLE.metal, seed, 0, 0, 0, 0, ...tin];
     quad(g, P(-L, eaves, W), P(L, eaves, W), P(L, ridge, 0), P(-L, ridge, 0), t);
@@ -469,28 +534,17 @@ export function buildBuilding(world: World, index: number, plan: Plan, atlas: At
     }
     roof(0, 0, b.hx, b.hz, ground + b.h, 2);
   } else {
-    // towers step back as they climb
-    const tiers = (b.style === 'tower' || b.style === 'glass') && b.h > 34 ? (b.h > 75 ? 3 : 2) : 1;
+    const tiers = tiersOf(b);
     let y = foot;
-    let hx = b.hx;
-    let hz = b.hz;
-    let ox = 0;
-    let oz = 0;
-    const split = tiers === 3 ? [0.52, 0.8, 1] : tiers === 2 ? [range(r, 0.55, 0.78), 1] : [1];
-    for (let i = 0; i < tiers; i++) {
-      const top = ground + b.h * split[i];
-      walls(ox, oz, hx, hz, y, top, {}, i === 0 ? front : -1);
-      const last = i === tiers - 1;
-      roof(ox, oz, hx, hz, top, last ? (b.h > 9 ? 2 + Math.floor(r() * 3) : 1) : 1);
-      if (!last) {
-        const k = range(r, 0.68, 0.84);
-        ox += range(r, -0.5, 0.5) * hx * (1 - k);
-        oz += range(r, -0.5, 0.5) * hz * (1 - k);
-        hx *= k;
-        hz *= k;
-        y = top;
-      }
+    for (let i = 0; i < tiers.length; i++) {
+      const t = tiers[i];
+      const top = ground + t.top;
+      walls(t.ox, t.oz, t.hx, t.hz, y, top, {}, i === 0 ? front : -1);
+      const last = i === tiers.length - 1;
+      roof(t.ox, t.oz, t.hx, t.hz, top, last ? (b.h > 9 ? 2 + Math.floor(r() * 3) : 1) : 1);
+      y = top;
     }
+    const { ox, oz, hx, hz } = tiers[tiers.length - 1];
     const top = ground + b.h;
     if ((b.style === 'glass' || b.style === 'tower') && b.h > 45 && r() < 0.6) {
       // lit crown, readable from across the city
@@ -592,6 +646,87 @@ export function buildBuilding(world: World, index: number, plan: Plan, atlas: At
       );
     }
   }
+}
+
+/** Door, porch, garage, path and boundary: what makes a box somebody's house. */
+function houseFront(world: World, b: Building, h: House, front: number, ground: number, out: Buckets): void {
+  const [nx, nz] = faceNormal(b.rot, front);
+  const half = faceHalf(b, front);
+  const depth = faceDepth(b, front);
+  const rot = Math.atan2(nx, nz);
+  const tx = nz;
+  const tz = -nx;
+  const f = out.furniture;
+  const X = (u: number, o: number) => b.x + nx * (depth + o) + tx * u;
+  const Z = (u: number, o: number) => b.z + nz * (depth + o) + tz * u;
+  const piece = (u: number, o: number, y: number, hu: number, height: number, ho: number, col: number[]) =>
+    box(f, X(u, o), ground + y, Z(u, o), hu, height, ho, rot, col);
+  const road = world.nearestRoad(b.x, b.z, b.y + 1, depth + 40, hit);
+  // how far the lot runs before it meets the carriageway
+  const yard = road ? road.dist - world.edges[road.edge].width / 2 - depth - 1.2 : 6;
+  const white = paint(0.5, 0.48, 0.44);
+  const stone = paint(0.16, 0.15, 0.14);
+  const du = h.side * Math.max(0.3, half - 1.5);
+  piece(du, 0.04, -0.1, 0.65, 2.45, 0.05, white);
+  piece(du, 0.08, -0.1, 0.5, 2.3, 0.05, paint(0.09, 0.04, 0.025));
+  piece(du, 0.45, -0.3, 0.8, 0.42, 0.42, stone);
+  piece(du + 0.85, 0.14, 2.0, 0.09, 0.22, 0.09, paint(0.3, 0.2, 0.1, 3, MODE.lamp, 1, 0.6, 0.25));
+  if (h.porch && yard > 1.8) {
+    const deep = 1.5;
+    piece(du, deep / 2, 2.55, 1.5, 0.16, deep / 2 + 0.1, paint(h.tiles[0], h.tiles[1], h.tiles[2]));
+    for (const k of [-1.35, 1.35]) piece(du + k, deep, -0.2, 0.07, 2.75, 0.07, white);
+    piece(du, deep / 2, -0.3, 1.45, 0.36, deep / 2, stone);
+  } else piece(du, 0.5, 2.55, 0.85, 0.1, 0.55, white);
+  const gu = -h.side * Math.max(0, half - 1.6);
+  const garage = h.garage && half > 3.4;
+  if (garage) {
+    piece(gu, 0.03, -0.1, 1.42, 2.5, 0.05, white);
+    const door = paint(0.2, 0.21, 0.22);
+    piece(gu, 0.07, -0.1, 1.3, 2.38, 0.05, door);
+    for (let y = 0.45; y < 2.2; y += 0.45) piece(gu, 0.125, y, 1.3, 0.04, 0.012, paint(0.07, 0.07, 0.08));
+  }
+  if (yard > 2) {
+    const len = Math.min(yard, 7);
+    const pave = paint(0.085, 0.082, 0.078);
+    const u = garage ? gu : du;
+    const w = garage ? 1.35 : 0.55;
+    const y = (o: number) => world.terrain(X(u, o), Z(u, o)) + 0.05;
+    const at = (s: number, o: number): V3 => [X(u + s, o), y(o), Z(u + s, o)];
+    quad(f, at(-w, 0), at(-w, len), at(w, len), at(w, 0), pave);
+  }
+  if (!h.fence) return;
+  // down both sides and across the back
+  const col =
+    h.fence === 'picket' ? white : h.fence === 'wall' ? paint(0.19, 0.11, 0.08) : paint(0.022, 0.06, 0.022, -0.02);
+  const gap = 1.1;
+  const run = (u0: number, o0: number, u1: number, o1: number) => {
+    const ax = X(u0, o0);
+    const az = Z(u0, o0);
+    const bx = X(u1, o1);
+    const bz = Z(u1, o1);
+    const len = Math.hypot(bx - ax, bz - az);
+    if (
+      world.nearestRoad((ax + bx) / 2, (az + bz) / 2, ground + 1, len / 2 + 8, hit) &&
+      hit.dist < world.edges[hit.edge].width / 2 + len / 2
+    )
+      return;
+    const dir = Math.atan2(bx - ax, bz - az);
+    const mx = (ax + bx) / 2;
+    const mz = (az + bz) / 2;
+    if (h.fence === 'picket') {
+      box(f, mx, ground + 0.75, mz, 0.03, 0.09, len / 2, dir, col);
+      box(f, mx, ground + 0.35, mz, 0.03, 0.09, len / 2, dir, col);
+      const n = Math.max(2, Math.round(len / 0.9));
+      for (let i = 0; i <= n; i++) {
+        const x = ax + ((bx - ax) * i) / n;
+        const z = az + ((bz - az) * i) / n;
+        box(f, x, ground - 0.2, z, 0.045, 1.2, 0.045, dir, col);
+      }
+    } else box(f, mx, ground - 0.3, mz, h.fence === 'hedge' ? 0.32 : 0.14, 1.25, len / 2, dir, col);
+  };
+  const back = -depth * 2 - gap;
+  for (const k of [-1, 1]) run(k * (half + gap), 0, k * (half + gap), back);
+  run(-half - gap, back, half + gap, back);
 }
 
 function tank(

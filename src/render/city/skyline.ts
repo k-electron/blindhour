@@ -1,66 +1,124 @@
 /** Always-visible things: the far city, bridge pylons and cables, and every halo of light. */
 import {
-  BoxGeometry,
   type BufferGeometry,
-  Color,
   Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  InstancedMesh,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   type Material,
-  Matrix4,
   Mesh,
-  Quaternion,
-  Vector3,
 } from 'three/webgpu';
 import { CHUNK, type RoadEdge, WORLD_HALF, type World } from '../../contracts/world';
-import { rng } from '../../core/rng';
-import type { Halo } from './buildings';
+import { buildingLook, type Halo, houseOf, tiersOf, warehouseRise } from './buildings';
 import { STYLE } from './facadeMaterial';
 import { beam, box, type V3 } from './geo';
 import { MODE } from './materials';
 import { furnitureGeo, outerHalf, paint, type RoadNet } from './roads';
 
-export function skyline(world: World, material: Material): InstancedMesh {
-  const list = world.buildings.filter((b) => b.h > 3.5 && b.style !== 'container');
-  const geo = new BoxGeometry(2, 1, 2).translate(0, 0.5, 0);
-  // the underside is never seen
-  const index = geo.getIndex()!.array as Uint16Array;
-  geo.setIndex([...index.slice(0, 18), ...index.slice(24)]);
-  geo.clearGroups();
-  const info = new Float32Array(list.length * 4);
-  const tint = new Float32Array(list.length * 3);
-  const mesh = new InstancedMesh(geo, material, list.length);
-  const m = new Matrix4();
-  const q = new Quaternion();
-  const up = new Vector3(0, 1, 0);
-  const p = new Vector3();
-  const s = new Vector3();
-  const c = new Color();
-  const tones: Record<string, number> = {
-    tower: 0x66625d,
-    glass: 0x2b3a48,
-    brick: 0x6e3f30,
-    shop: 0x80745f,
-    warehouse: 0x626a70,
-    house: 0x8d8272,
-    tank: 0x969a98,
-    parking: 0x74726b,
+/** Floats per far block: x, base, z, rot | hx, hz, height, roof | style, seed, ground, chunk | colour, shop | grid | roof colour. */
+const STRIDE = 23;
+
+/** A unit block with a ridged lid. `aFace`: 0..3 walls in the detailed order, 4 lid, 5 roof slopes and gables. */
+function blockGeometry(): InstancedBufferGeometry {
+  const pos: number[] = [];
+  const face: number[] = [];
+  const index: number[] = [];
+  const put = (f: number, pts: number[][]) => {
+    const i = face.length;
+    for (const p of pts) {
+      pos.push(...p);
+      face.push(f);
+    }
+    index.push(i, i + 1, i + 2);
+    if (pts.length === 4) index.push(i, i + 2, i + 3);
   };
-  list.forEach((b, i) => {
-    q.setFromAxisAngle(up, b.rot);
-    m.compose(p.set(b.x, b.y - 2, b.z), q, s.set(b.hx * 0.99, b.h + 2, b.hz * 0.99));
-    mesh.setMatrixAt(i, m);
-    const cx = Math.floor((b.x + WORLD_HALF) / CHUNK);
-    const cz = Math.floor((b.z + WORLD_HALF) / CHUNK);
-    const r = rng(b.seed);
-    info.set([STYLE[b.style], r(), b.y, cx + 32 * cz], i * 4);
-    c.setHex(tones[b.style] ?? 0x666666).multiplyScalar(0.8 + r() * 0.4);
-    c.toArray(tint, i * 3);
+  const corners = [
+    [-1, 1],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+  ];
+  for (let f = 0; f < 4; f++) {
+    const [ax, az] = corners[f];
+    const [bx, bz] = corners[(f + 1) % 4];
+    put(f, [
+      [ax, 0, az],
+      [bx, 0, bz],
+      [bx, 1, bz],
+      [ax, 1, az],
+    ]);
+  }
+  put(4, [
+    [-1, 1, 1],
+    [1, 1, 1],
+    [1, 1, -1],
+    [-1, 1, -1],
+  ]);
+  // above y = 1 the second unit is the roof, ridge along x
+  for (const k of [1, -1]) {
+    put(5, [
+      [-k, 1, k],
+      [k, 1, k],
+      [k, 2, 0],
+      [-k, 2, 0],
+    ]);
+    put(5, [
+      [k, 1, k],
+      [k, 1, -k],
+      [k, 2, 0],
+    ]);
+  }
+  const geo = new InstancedBufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aFace', new Float32BufferAttribute(face, 1));
+  geo.setIndex(index);
+  return geo;
+}
+
+export function skyline(world: World, material: Material, shopfront: (i: number) => boolean): Mesh {
+  const data: number[] = [];
+  world.buildings.forEach((b, i) => {
+    if (b.h <= 3.5 || b.style === 'container') return;
+    const look = buildingLook(b);
+    const chunk = Math.floor((b.x + WORLD_HALF) / CHUNK) + 32 * Math.floor((b.z + WORLD_HALF) / CHUNK);
+    const cos = Math.cos(b.rot);
+    const sin = Math.sin(b.rot);
+    const house = b.style === 'house' ? houseOf(b) : null;
+    const tiers = house ? [{ ox: 0, oz: 0, hx: b.hx, hz: b.hz, top: house.eaves }] : tiersOf(b);
+    let y0 = -2;
+    for (const t of tiers) {
+      let rise = 0;
+      let roof = [0.045, 0.043, 0.044];
+      if (house) {
+        rise = house.ridge - house.eaves;
+        if (rise > 0) roof = house.tiles;
+      } else if (b.style === 'warehouse') {
+        rise = warehouseRise(b);
+        roof = [0.1, 0.11, 0.12];
+      }
+      data.push(b.x + t.ox * cos + t.oz * sin, b.y + y0, b.z - t.ox * sin + t.oz * cos, b.rot);
+      data.push(t.hx * 0.995, t.hz * 0.995, t.top - y0, rise);
+      data.push(STYLE[b.style], look.seed, b.y, chunk);
+      data.push(...look.base, shopfront(i) && y0 < 0 ? 1 : 0);
+      data.push(look.cw, look.ch, look.wx, look.wy);
+      data.push(...roof);
+      y0 = t.top;
+    }
   });
-  geo.setAttribute('aInfo', new InstancedBufferAttribute(info, 4));
-  geo.setAttribute('aTint', new InstancedBufferAttribute(tint, 3));
+  const geo = blockGeometry();
+  const buffer = new InstancedInterleavedBuffer(new Float32Array(data), STRIDE);
+  const attr = (name: string, size: number, offset: number) =>
+    geo.setAttribute(name, new InterleavedBufferAttribute(buffer, size, offset));
+  attr('aPos', 4, 0);
+  attr('aSize', 4, 4);
+  attr('aInfo', 4, 8);
+  attr('aTint', 4, 12);
+  attr('aWin', 4, 16);
+  attr('aRoof', 3, 20);
+  geo.instanceCount = data.length / STRIDE;
+  const mesh = new Mesh(geo, material);
   mesh.frustumCulled = false;
   mesh.name = 'skyline';
   return mesh;

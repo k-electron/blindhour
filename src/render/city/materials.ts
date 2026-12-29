@@ -7,6 +7,7 @@ import {
   MeshLambertNodeMaterial,
   type Texture,
 } from 'three/webgpu';
+import { STYLE, windowGrid } from './facadeMaterial';
 import { azimuth, band, hash21, hash22, lightAt, pulse, retro, type Shared, skyColor, streaks } from './shading';
 import { maskTexture, U } from './state';
 import {
@@ -15,6 +16,7 @@ import {
   attribute,
   cameraPosition,
   clamp,
+  cos,
   cross,
   dot,
   Fn,
@@ -25,10 +27,10 @@ import {
   If,
   length,
   max,
+  min,
   mix,
   type N,
   normalize,
-  normalWorld,
   normalWorldGeometry,
   positionGeometry,
   positionLocal,
@@ -293,66 +295,122 @@ export function skyMaterial(s: Shared): MeshBasicNodeMaterial {
   return m;
 }
 
-/** Every building in the city as a plain box with windows, for the distance. */
-export function skylineMaterial(): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial();
-  const info = attribute('aInfo', 'vec4'); // style, seed, base y, chunk x + 32 * chunk z
-  const tint = attribute('aTint', 'vec3');
-  // the whole box folds to a point once its chunk is drawn in detail
+/** The far city: plain blocks wearing exactly the windows of the detailed ones. */
+export function skylineMaterial(): MeshLambertNodeMaterial {
+  const m = new MeshLambertNodeMaterial({ flatShading: true });
+  m.reflectivity = 0;
+  const glowOut = property('vec3', 'skylineGlow');
+  const at = attribute('aPos', 'vec4'); // centre x, base, centre z, rotation
+  const size = attribute('aSize', 'vec4'); // half x, half z, wall height, roof rise
+  const info = attribute('aInfo', 'vec4'); // style, seed, ground y, chunk x + 32 * chunk z
+  const tint = attribute('aTint', 'vec4'); // wall colour, shopfront
+  const grid = attribute('aWin', 'vec4');
+  const lid = attribute('aRoof', 'vec3');
+  const face = attribute('aFace', 'float');
+
+  const p = positionGeometry;
+  const ridgeX = step(size.y, size.x);
+  const isRoof = step(1.5, p.y).max(step(4.5, face));
+  // roofs overhang a little and run their ridge along the longer side
+  const over = isRoof.mul(0.35);
+  const flatLocal = vec2(p.x.mul(size.x), p.z.mul(size.y));
+  const turned = vec2(p.z.mul(size.x.add(over)), p.x.negate().mul(size.y.add(over)));
+  const straight = vec2(p.x.mul(size.x.add(over)), p.z.mul(size.y.add(over)));
+  const local = mix(flatLocal, mix(turned, straight, ridgeX), isRoof);
+  const height = min(p.y, 1)
+    .mul(size.z)
+    .add(max(p.y.sub(1), 0).mul(size.w));
+  const c = cos(at.w);
+  const s = sin(at.w);
+  const world = vec3(
+    at.x.add(local.x.mul(c)).add(local.y.mul(s)),
+    at.y.add(height),
+    at.z.sub(local.x.mul(s)).add(local.y.mul(c)),
+  );
+  // the whole block folds to a point once its chunk is drawn in detail
   const id32 = floor(info.w.add(0.5));
   const chunk = vec2(id32.mod(32), floor(id32.div(32)));
-  m.positionNode = select(maskRead(chunk).g.greaterThan(0.5), vec3(0, -100, 0), positionLocal);
+  const hidden = maskRead(chunk)
+    .g.greaterThan(0.5)
+    .or(face.greaterThan(4.5).and(size.w.lessThan(0.01)));
+  m.positionNode = select(hidden, vec3(0, -100, 0), world);
+
+  // detailed wall numbering: 0 +z, 1 +x, 2 -z, 3 -x
+  const isX = step(0.5, face.mod(2));
+  const half = mix(size.x, size.y, isX);
+  const along = select(
+    face.lessThan(0.5),
+    p.x,
+    select(face.lessThan(1.5), p.z.negate(), select(face.lessThan(2.5), p.x.negate(), p.z)),
+  );
+  const vWall = varying(vec4(along.add(1).mul(half), half.mul(2), face, size.z.add(at.y.sub(info.z))));
   const vInfo = varying(info);
   const vTint = varying(tint);
+  const vGrid = varying(grid);
+  const vLid = varying(lid);
+  const angle = at.w.add(face.mul(Math.PI / 2));
+  const vNormal = varying(vec3(sin(angle), 0, cos(angle)));
+
   m.colorNode = Fn(() => {
-    const p = positionWorld;
-    const n = normalWorld;
-    const wall = step(n.y, 0.5);
-    const u = dot(p.xz, vec2(n.z, n.x.negate())).add(vInfo.y.mul(97));
-    const v = p.y.sub(vInfo.z);
-    const glass = step(abs(vInfo.x.sub(1)), 0.25);
-    const cw = mix(float(3.2), float(1.9), glass);
-    const g = vec2(u.div(cw), v.div(3.6));
-    const fw = vec2(fwidth(g.x), fwidth(g.y));
-    const id = floor(g);
-    const f = fract(g).sub(0.5);
-    const pane = band(f.x, 0.32, fw.x).mul(band(f.y, 0.3, fw.y));
-    const far = smoothstep(0.25, 0.7, max(fw.x, fw.y));
-    const sd = floor(vInfo.y.mul(89).add(0.5));
-    const floorBias = hash21(vec2(id.y, sd.add(41)))
-      .mul(1.5)
-      .add(0.25);
-    const isLit = step(hash21(id.add(vec2(sd.mul(3), sd.mul(7)))), U.lit.mul(floorBias));
-    const hue = hash21(id.add(3.1));
-    const col = mix(vec3(1, 0.62, 0.3), vec3(0.7, 0.84, 1), step(hue, mix(0.3, 0.8, glass)));
-    // beyond the pixel grid, keep some blockiness so towers still sparkle
-    const coarse = hash21(floor(g.div(vec2(2, 1))).add(sd));
-    const avg = vec3(0.95, 0.72, 0.5).mul(U.lit).mul(0.62).mul(coarse.mul(1.6).add(0.2));
-    const windows = mix(
-      col
-        .mul(pane)
-        .mul(isLit)
-        .mul(mix(0.35, 1.25, hash21(id.add(9)))),
-      avg,
-      far,
-    )
-      .mul(mix(0.15, 1.5, U.night))
+    const pw = positionWorld;
+    const f = floor(vWall.z.add(0.5));
+    const wall = step(f, 3.5);
+    const style = floor(vInfo.x.add(0.5));
+    const is = (id: number) => step(abs(style.sub(id)), 0.25);
+    const v = pw.y.sub(vInfo.z);
+    const glass = is(STYLE.glass);
+    const park = is(STYLE.parking);
+    const shop = step(0.5, vTint.w);
+    const seed = floor(vInfo.y.add(f.mul(0.137)).mul(89).add(0.5));
+    const g = windowGrid({
+      u: vWall.x,
+      v,
+      W: vWall.y,
+      H: vWall.w,
+      cw: vGrid.x,
+      ch: vGrid.y,
+      win: vGrid.zw,
+      seed,
+      glass,
+      park,
+      ware: is(STYLE.warehouse),
+      shopfronts: shop,
+    });
+    const lit = g.tint.mul(0.62).mul(g.power).mul(g.isLit).mul(g.pane);
+    const light = mix(lit, g.average, g.far)
+      .mul(mix(0.22, 1.7, U.night))
       .mul(wall);
-    const sunSide = max(dot(n, U.sunDir), 0);
-    const ambient = mix(U.horizon, U.zenith, 0.5).mul(mix(0.9, 0.35, U.night));
-    const lit = vTint.mul(ambient.add(U.sunColor.mul(sunSide).mul(mix(0.85, 0.25, U.night))));
+    const glassArea = mix(g.pane, g.area.mul(g.valid), g.far).mul(wall);
+    const flat = vTint.xyz.mul(0.95).toVar();
+    flat.assign(mix(flat, vec3(0.012, 0.016, 0.024), glassArea.mul(float(1).sub(park))));
+    flat.assign(mix(vLid.mul(0.9), flat, wall));
+    // gable ends keep the wall colour
+    const ao = mix(float(1), smoothstep(-1.5, 3.5, v).mul(0.45).add(0.55), wall);
+    const n = vNormal;
+    const view = normalize(pw.sub(cameraPosition));
+    const away = reflect(view, n);
+    const fres = pow(float(1).sub(clamp(dot(view, n).negate(), 0, 1)), 4)
+      .mul(0.85)
+      .add(mix(0.1, 0.3, glass));
     // seen from a hilltop the mirrored ray points down, where there is no sky to show
-    const away = reflect(normalize(p.sub(cameraPosition)), n);
     const sheen = skyColor(vec3(away.x, abs(away.y), away.z))
-      .mul(glass.mul(0.3).add(0.04))
-      .mul(wall);
+      .mul(fres)
+      .mul(glassArea)
+      .mul(float(1).sub(park));
     const street = vec3(1, 0.5, 0.16)
-      .mul(smoothstep(26, 0, v))
+      .mul(smoothstep(22, 0, v))
       .mul(U.night)
-      .mul(0.05)
+      .mul(0.04)
       .mul(wall);
-    return lit.add(sheen).add(windows).add(street);
+    const shopGlow = vec3(0.9, 0.66, 0.42)
+      .mul(shop)
+      .mul(wall)
+      .mul(band(v.sub(1.8), 1.3, fwidth(v).add(0.001)))
+      .mul(mix(0.08, 0.3, U.night));
+    glowOut.assign(light.add(sheen).add(street).add(shopGlow));
+    return flat.mul(ao);
   })();
+  m.emissiveNode = glowOut;
   return m;
 }
 
