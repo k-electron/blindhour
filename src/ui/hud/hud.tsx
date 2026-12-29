@@ -276,7 +276,7 @@ export function Hud({ event }: { event: EventDef | null }) {
       const green = chased && !stats?.escapes && !stats?.busts;
       show('hint', n.hint, green);
       if (green)
-        text(n.hint, h.pursuit === 'search' ? 'Hide until the bar fills' : 'Turn corners to get out of their sight');
+        text(n.hint, h.pursuit === 'search' ? 'Hide until the bar fills' : 'Turn corners to lose them');
     };
     raf = requestAnimationFrame(tick);
     return () => {
