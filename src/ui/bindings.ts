@@ -196,7 +196,7 @@ const TOUCH_NAMES: Record<Action, string> = {
   right: 'RIGHT',
   handbrake: 'DRIFT',
   nitro: 'NITRO',
-  interact: 'ENTER',
+  interact: 'ON-SCREEN PROMPT',
   camera: 'CAMERA',
   lookback: 'LOOK BACK',
   reset: 'RESET',

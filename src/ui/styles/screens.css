@@ -613,10 +613,11 @@
 .results {
   flex: 1;
   min-height: 0;
+  align-content: safe center;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 1rem 2.5rem;
+  grid-template-rows: minmax(0, auto) auto;
+  gap: 2.5rem 2.5rem;
 }
 .results > .actions {
   grid-column: 1 / -1;
@@ -894,6 +895,15 @@
   flex-direction: column;
   min-height: 0;
   gap: 0.5rem;
+}
+.screen-garage .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  overflow: visible;
+}
+.screen-garage .tab {
+  justify-content: center;
 }
 .side-foot {
   display: flex;
@@ -1266,6 +1276,14 @@
   .garage {
     grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
   }
+  /* short screens: one scrolling strip of tabs, and Back does the job of Drive out */
+  .screen-garage .tabs {
+    display: flex;
+    overflow-x: auto;
+  }
+  .side-foot .btn:first-child {
+    display: none;
+  }
   .screen-garage .hints,
   .screen-dealer .hints {
     display: none;
@@ -1613,6 +1631,8 @@
   border: 1px solid var(--line);
 }
 .screen-map .hints {
+  padding: 0.375rem 0.75rem;
+  background: rgba(10, 8, 20, 0.85);
   justify-content: flex-start;
   position: absolute;
   left: var(--pl);

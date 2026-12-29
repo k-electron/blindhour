@@ -48,7 +48,7 @@ export function TouchControls() {
           </svg>
           <span>Nitro</span>
         </div>
-        <div class="pad drift" data-touch="handbrake">
+        <div class="pad hbrake" data-touch="handbrake">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 20c0-8 9-7 9-14M10 20c0-6 9-6 9-12M9 7l5-4 4 4" />
           </svg>

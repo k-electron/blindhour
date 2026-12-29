@@ -97,8 +97,14 @@ export function MapScreen() {
     v.dirty = true;
   };
 
+  // The first row takes focus on open: the map should still start on you.
+  const opened = useRef(false);
   const focusPin = (p: Pin): void => {
     setSel(p);
+    if (!opened.current) {
+      opened.current = true;
+      return;
+    }
     const v = view.current;
     v.x = p.x;
     v.z = p.z;

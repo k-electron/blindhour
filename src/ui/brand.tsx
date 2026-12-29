@@ -2,15 +2,29 @@
 
 export function Mark({ class: cls }: { class?: string }) {
   return (
-    <svg class={cls} viewBox="0 0 120 84" role="img" aria-label="Blindhour emblem">
-      <path class="mark-lid" d="M4 14 Q60 74 116 14 L116 25 Q60 88 4 25 Z" />
-      <path class="mark-road" d="M39 53 L49 57 L30 82 L17 82 Z" />
-      <path class="mark-road" d="M81 53 L71 57 L90 82 L103 82 Z" />
-      <path class="mark-dash" d="M58.4 61 L61.6 61 L62.4 66.5 L57.6 66.5 Z" />
-      <path class="mark-dash" d="M56.8 71 L63.2 71 L65 82 L55 82 Z" />
+    <svg
+      class={`mark${cls && cls !== 'mark' ? ` ${cls}` : ''}`}
+      viewBox="0 0 120 84"
+      role="img"
+      aria-label="Blindhour emblem"
+    >
+      {MARK.map((p) => (
+        <path key={p.d} class={p.part} d={p.d} fill-rule="evenodd" />
+      ))}
     </svg>
   );
 }
+
+/** Lid, two outer lashes, and the middle lash: a road with its centre line cut out. */
+const MARK = [
+  { part: 'mark-lid', d: 'M2 12Q60 68 118 12Q60 92 2 12Z' },
+  { part: 'mark-road', d: 'M23 40L30 45L19 62L12 57Z' },
+  { part: 'mark-road', d: 'M97 40L90 45L101 62L108 57Z' },
+  {
+    part: 'mark-road',
+    d: 'M56 56H64L82 83H38Z M59.3 60L58.9 63H61.1L60.7 60Z M58.4 67L57.8 71.5H62.2L61.6 67Z M57 76L56.2 83H63.8L63 76Z',
+  },
+];
 
 // 100 units tall, heavy condensed, chamfered corners.
 const GLYPHS: Record<string, { w: number; d: string }> = {
@@ -27,13 +41,16 @@ const GLYPHS: Record<string, { w: number; d: string }> = {
 const WORD = 'BLINDHOUR';
 const GAP = 9;
 
+/** Optical spacing: the L leaves a hole of its own. */
+const KERN: Record<string, number> = { L: -6 };
+
 const layout = (() => {
   let x = 0;
   const letters: Array<{ x: number; d: string; key: string }> = [];
   for (let i = 0; i < WORD.length; i++) {
     const g = GLYPHS[WORD[i]!]!;
     letters.push({ x, d: g.d, key: `${i}${WORD[i]}` });
-    x += g.w + GAP;
+    x += g.w + GAP + (KERN[WORD[i]!] ?? 0);
   }
   return { letters, width: x - GAP };
 })();

@@ -471,6 +471,7 @@ canvas#view {
   touch-action: pan-x;
 }
 .tab {
+  flex: none;
   position: relative;
   isolation: isolate;
   min-height: max(44px, 2.75rem);
@@ -764,9 +765,6 @@ canvas#view {
 }
 .mark .mark-road {
   fill: var(--ink);
-}
-.mark .mark-dash {
-  fill: var(--cyan);
 }
 .wordmark .word-a {
   fill: var(--ink);

@@ -302,6 +302,7 @@ export function Hud({ event }: { event: EventDef | null }) {
           <span />
         </p>
         <Tutorial />
+        {touch && <Toasts />}
       </div>
 
       <div class="topright">
@@ -338,7 +339,7 @@ export function Hud({ event }: { event: EventDef | null }) {
             </i>
           </div>
         </div>
-        <Toasts />
+        {!touch && <Toasts />}
       </div>
 
       <div class="speedo">

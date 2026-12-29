@@ -1,6 +1,6 @@
 /** Key caps and controller buttons for whatever the player is holding. */
 import type { JSX } from 'preact';
-import { ACTION_NAMES, type Action, bindingCode, codeName, type Device, padStyle } from './bindings';
+import { type Action, bindingCode, bindingLabel, codeName, type Device, padStyle } from './bindings';
 
 const PS_SHAPES: Record<string, JSX.Element> = {
   Pad0: <path d="M7 7L17 17M17 7L7 17" />,
@@ -37,7 +37,7 @@ export function KeyGlyph({
   dev: Device;
   bindings: Record<string, string[]>;
 }) {
-  if (dev === 'touch') return <span class="glyph glyph-touch">{ACTION_NAMES[action].replace(/ \(.*/, '')}</span>;
+  if (dev === 'touch') return <span class="glyph glyph-touch">{bindingLabel(bindings, action, dev)}</span>;
   const code = bindingCode(bindings, action, dev);
   if (!code) return <span class="glyph">Not set</span>;
   return <CodeGlyph code={code} />;

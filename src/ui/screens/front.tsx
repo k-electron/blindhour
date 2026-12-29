@@ -229,7 +229,12 @@ const ROWS = CREDITS.split('\n')
     l
       .split('|')
       .slice(1, -1)
-      .map((c) => c.trim().replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')),
+      .map((c) =>
+        c
+          .trim()
+          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+          .replaceAll('`', ''),
+      ),
   )
   .filter((c) => c[0]);
 
