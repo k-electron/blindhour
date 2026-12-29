@@ -4,7 +4,7 @@
   "uv": "body material only. TEXCOORD_0 = side projection (u: tail 0 -> nose 1, v: ground 0 -> roof 1). TEXCOORD_1 = top projection (u: tail 0 -> nose 1, v: right side 0 -> left side 1).",
   "lod1": "Single mesh incl. static wheels (do not add wheels). COLOR_0 encodes the material: white body, blue glass, black trim, grey chrome, yellow head, red tail, magenta lightbar_r, cyan lightbar_b.",
   "addons": "spoiler_1..3 and kit_1..2 nodes are all visible in the file: hide them, show at most one of each.",
-  "wheels": "wheels.glb parts share one unit: tyre outer radius 1, width 1, outer face +X. Scale by (width, radius, radius) from the wheel_* extras; rotate right-hand wheels PI about Y. rim_1..6, tyre, disc spin; caliper does not.",
+  "wheels": "wheels.glb parts share one unit: tyre outer radius 1, width 1, outer face +X. Scale by (width, radius, radius) from the wheel_* extras; rotate right-hand wheels PI about Y. rim_1..6, tyre, disc spin; caliper does not. rim_N_lo, tyre_lo and disc_lo are the cheap set for other cars seen from more than a few metres.",
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (needs MeshoptDecoder; mesh nodes carry dequantisation transforms, so apply matrixWorld if you pull geometry out)."
  },
  "wheels": {
@@ -28,6 +28,14 @@
    "rim_6": 2016,
    "tyre": 2232,
    "disc": 944,
+   "rim_1_lo": 312,
+   "rim_2_lo": 392,
+   "rim_3_lo": 808,
+   "rim_4_lo": 328,
+   "rim_5_lo": 408,
+   "rim_6_lo": 592,
+   "tyre_lo": 528,
+   "disc_lo": 196,
    "caliper": 160
   }
  },

@@ -190,7 +190,8 @@ def main():
         'addons': 'spoiler_1..3 and kit_1..2 nodes are all visible in the file: hide them, show at most one of each.',
         'wheels': 'wheels.glb parts share one unit: tyre outer radius 1, width 1, outer face +X. Scale by '
                   '(width, radius, radius) from the wheel_* extras; rotate right-hand wheels PI about Y. '
-                  'rim_1..6, tyre, disc spin; caliper does not.',
+                  'rim_1..6, tyre, disc spin; caliper does not. rim_N_lo, tyre_lo and disc_lo are the cheap '
+                  'set for other cars seen from more than a few metres.',
         'compression': 'EXT_meshopt_compression + KHR_mesh_quantization (needs MeshoptDecoder; mesh nodes carry '
                        'dequantisation transforms, so apply matrixWorld if you pull geometry out).',
     }

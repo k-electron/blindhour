@@ -65,6 +65,27 @@ export function append(out: Raw, g: BufferGeometry, part: number, m?: Matrix4): 
   }
 }
 
+/**
+ * The same mesh without the spoilers and kits a car does not carry, so they are not drawn at all rather
+ * than collapsed in the vertex shader. Shares the vertex buffers; returns `g` itself if nothing drops out.
+ */
+export function withoutAddons(g: BufferGeometry, spoiler: number, kit: number): BufferGeometry {
+  const carN = g.getAttribute('carN');
+  const index = g.getIndex()!;
+  const keep: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const part = carN.getW(index.getX(i));
+    const other = part >= PART.kit ? part !== PART.kit + kit : part >= PART.spoiler && part !== PART.spoiler + spoiler;
+    if (!other) keep.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  }
+  if (keep.length === index.count) return g;
+  const out = new BufferGeometry();
+  for (const k of Object.keys(g.attributes)) out.setAttribute(k, g.attributes[k]);
+  out.setIndex(new BufferAttribute(carN.count > 65535 ? new Uint32Array(keep) : new Uint16Array(keep), 1));
+  out.boundingSphere = g.boundingSphere;
+  return out;
+}
+
 export function build(src: Raw, hx: number, height: number, hz: number): BufferGeometry {
   const g = new BufferGeometry();
   const count = src.pos.length / 3;

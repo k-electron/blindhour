@@ -104,6 +104,11 @@ export class Fx {
     );
   }
 
+  /** Rain streaks are far below a pixel on a cube face: the reflection probe does without them. */
+  setReflectionPass(on: boolean): void {
+    this.rain.show(!on);
+  }
+
   clear(): void {
     this.smoke.clear();
     this.glow.clear();

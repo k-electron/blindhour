@@ -15,14 +15,24 @@ import {
 } from 'three/webgpu';
 import { CARS, POLICE, TRAFFIC } from '../../content/cars';
 import type { BodyStyle } from '../../contracts/game';
-import { append, build, PART, type Raw, raw } from './mesh';
+import { append, build, PART, type Raw, raw, withoutAddons } from './mesh';
 import { SHAPES, standIn, standInWheel } from './standin';
 
-export interface CarKind {
-  name: string;
+/** The three full-detail layers of one body as one car is equipped. */
+export interface Body {
   paint: BufferGeometry;
   glass: BufferGeometry;
   detail: BufferGeometry;
+}
+
+export interface CarKind {
+  name: string;
+  /** With every spoiler and kit in them; draw `bodyOf` instead. */
+  paint: BufferGeometry;
+  glass: BufferGeometry;
+  detail: BufferGeometry;
+  /** Bodies made so far, by equipped spoiler and kit. */
+  bodies: Body[];
   lod: BufferGeometry;
   /** fl, fr, rl, rr hub positions. */
   wheels: Vector3[];
@@ -182,6 +192,7 @@ function finishKind(name: string, p: Parts): CarKind {
     paint: build(p.paint, hx, h, hz),
     glass: build(p.glass, hx, h, hz),
     detail: build(p.detail, hx, h, hz),
+    bodies: [],
     lod: build(lod, hx, h, hz),
     wheels,
     wheelRadius: p.wheelRadius ?? d.wheelRadius,
@@ -300,8 +311,23 @@ function fromGlb(name: string, root: Object3D): CarKind {
   return finishKind(name, { paint, glass, detail, lod, wheels: wheels.filter(Boolean), wheelRadius, wheelWidth });
 }
 
+/** The body with only this spoiler and kit on it, made the first time a car asks for it. */
+export function bodyOf(kind: CarKind, spoiler: number, kit: number): Body {
+  const key = spoiler * 4 + kit;
+  kind.bodies[key] ??= {
+    paint: withoutAddons(kind.paint, spoiler, kit),
+    glass: withoutAddons(kind.glass, spoiler, kit),
+    detail: withoutAddons(kind.detail, spoiler, kit),
+  };
+  return kind.bodies[key];
+}
+
 /** wheels.glb parts share one unit (radius 1, width 1, outer face +X). */
-function wheelsFromGlb(root: Object3D): { rims: BufferGeometry[]; caliper: BufferGeometry | null } {
+function wheelsFromGlb(root: Object3D): {
+  rims: BufferGeometry[];
+  lowRims: BufferGeometry[];
+  caliper: BufferGeometry | null;
+} {
   root.updateMatrixWorld(true);
   const meshes = (name: string, part: number, into: Raw) => {
     root.getObjectByName(name)?.traverse((o) => {
@@ -309,22 +335,29 @@ function wheelsFromGlb(root: Object3D): { rims: BufferGeometry[]; caliper: Buffe
       if (mesh.isMesh) append(into, mesh.geometry, part, mesh.matrixWorld);
     });
   };
-  const rims: BufferGeometry[] = [];
-  for (let i = 1; root.getObjectByName(`rim_${i}`); i++) {
-    const r = raw();
-    meshes('tyre', PART.tyre, r);
-    meshes('disc', PART.disc, r);
-    meshes(`rim_${i}`, PART.rim, r);
-    rims.push(build(r, 1, 1, 1));
-  }
+  const set = (suffix: string): BufferGeometry[] => {
+    const out: BufferGeometry[] = [];
+    for (let i = 1; root.getObjectByName(`rim_${i}${suffix}`); i++) {
+      const r = raw();
+      meshes(`tyre${suffix}`, PART.tyre, r);
+      meshes(`disc${suffix}`, PART.disc, r);
+      meshes(`rim_${i}${suffix}`, PART.rim, r);
+      out.push(build(r, 1, 1, 1));
+    }
+    return out;
+  };
+  const rims = set('');
+  const low = set('_lo');
   const c = raw();
   meshes('caliper', 3, c);
-  return { rims, caliper: c.idx.length ? build(c, 1, 1, 1) : null };
+  return { rims, lowRims: low.length === rims.length ? low : rims, caliper: c.idx.length ? build(c, 1, 1, 1) : null };
 }
 
 export class CarLibrary {
   readonly kinds = new Map<string, CarKind>();
   rims: BufferGeometry[] = [];
+  /** The same rim styles for cars seen from further off; `rims` again if the file has none. */
+  lowRims: BufferGeometry[] = [];
   caliper: BufferGeometry | null = null;
 
   async load(onProgress: (p: number) => void): Promise<void> {
@@ -360,12 +393,16 @@ export class CarLibrary {
           try {
             const w = wheelsFromGlb((await loader.loadAsync(`${base}wheels.glb`)).scene);
             this.rims = w.rims;
+            this.lowRims = w.lowRims;
             this.caliper = w.caliper;
           } catch (e) {
             console.warn('wheels.glb: using stand-in', e);
           }
         }
-        if (!this.rims.length) for (let i = 0; i < 4; i++) this.rims.push(build(standInWheel(i), 1, 1, 1));
+        if (!this.rims.length) {
+          for (let i = 0; i < 4; i++) this.rims.push(build(standInWheel(i), 1, 1, 1));
+          this.lowRims = this.rims;
+        }
         tick();
       })(),
     ]);
@@ -381,8 +418,14 @@ export class CarLibrary {
       k.glass.dispose();
       k.detail.dispose();
       k.lod.dispose();
+      for (const b of k.bodies) {
+        b?.paint.dispose();
+        b?.glass.dispose();
+        b?.detail.dispose();
+      }
     }
     for (const r of this.rims) r.dispose();
+    for (const r of this.lowRims) if (!this.rims.includes(r)) r.dispose();
     this.caliper?.dispose();
   }
 }

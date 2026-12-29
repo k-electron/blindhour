@@ -41,7 +41,7 @@ import {
   TAXI_LIVERY,
   wheelMaterial,
 } from './materials';
-import type { CarKind, CarLibrary } from './models';
+import { bodyOf, type CarKind, type CarLibrary } from './models';
 
 export interface CarPose {
   id: number;
@@ -160,11 +160,15 @@ export class Fleet {
   private readonly lib: CarLibrary;
   private readonly fleetMats: Material[];
   private readonly lodMat: Material;
-  private readonly near = new Map<string, Batch>();
-  private readonly far = new Map<string, Batch>();
-  private hero: Batch | null = null;
-  private heroKind = '';
+  /** Full-detail batches by body as equipped, LOD1 batches by its lod geometry. */
+  private readonly near = new Map<object, Batch>();
+  private readonly far = new Map<object, Batch>();
+  private readonly hero = new Map<object, Batch>();
+  /** LOD1 copies of the near cars, shown only while the reflection probe draws. */
+  private readonly stand = new Map<object, Batch>();
+  private readonly mirrored: boolean;
   private readonly wheels: MatrixPool[] = [];
+  private readonly farWheels: MatrixPool[] = [];
   private readonly heroWheels: MatrixPool[] = [];
   private calipers: MatrixPool | null = null;
   private frameNo = 0;
@@ -192,6 +196,7 @@ export class Fleet {
   constructor(scene: Scene, lib: CarLibrary, noise: DataTexture, cfg: TierConfig) {
     this.scene = scene;
     this.lib = lib;
+    this.mirrored = cfg.reflections > 0;
     const u = this.uniforms;
     const drops = cfg.tier === 'high' || cfg.tier === 'ultra';
     this.fleetMats = [paintMaterial(u, noise, false), glassMaterial(u, false), detailMaterial(u)];
@@ -202,9 +207,11 @@ export class Fleet {
     for (let i = 0; i < lib.rims.length; i++) {
       const fleet = new MatrixPool(lib.rims[i], wheelMat, 192, [['iPaint', 4]]);
       const mine = new MatrixPool(lib.rims[i], heroWheelMat, 4, [['iPaint', 4]]);
+      const cheap = new MatrixPool(lib.lowRims[i], wheelMat, 192, [['iPaint', 4]]);
       this.wheels.push(fleet);
+      this.farWheels.push(cheap);
       this.heroWheels.push(mine);
-      scene.add(fleet.mesh, mine.mesh);
+      scene.add(fleet.mesh, cheap.mesh, mine.mesh);
     }
     if (lib.caliper) {
       this.calipers = new MatrixPool(lib.caliper, wheelMat, 196, [['iPaint', 4]]);
@@ -223,25 +230,25 @@ export class Fleet {
     }
   }
 
-  private batch(map: Map<string, Batch>, kind: CarKind, lod: boolean): Batch {
-    let b = map.get(kind.name);
+  private nearBatch(map: Map<object, Batch>, kind: CarKind, look: CarLook, mats: Material[], capacity: number): Batch {
+    const body = bodyOf(kind, look.spoiler, look.kit);
+    let b = map.get(body);
     if (!b) {
-      b = lod
-        ? new Batch(this.scene, [kind.lod], [this.lodMat], 64)
-        : new Batch(this.scene, [kind.paint, kind.glass, kind.detail], this.fleetMats, 48);
+      b = new Batch(this.scene, [body.paint, body.glass, body.detail], mats, capacity);
       b.begin();
-      map.set(kind.name, b);
+      map.set(body, b);
     }
     return b;
   }
 
-  private heroBatch(kind: CarKind): Batch {
-    if (this.heroKind !== kind.name || !this.hero) {
-      this.hero?.dispose(this.scene);
-      this.hero = new Batch(this.scene, [kind.paint, kind.glass, kind.detail], this.heroMaterials, 1);
-      this.heroKind = kind.name;
+  private lodBatch(map: Map<object, Batch>, kind: CarKind): Batch {
+    let b = map.get(kind.lod);
+    if (!b) {
+      b = new Batch(this.scene, [kind.lod], [this.lodMat], 64);
+      b.begin();
+      map.set(kind.lod, b);
     }
-    return this.hero;
+    return b;
   }
 
   meshFor(model: string): CarKind {
@@ -295,10 +302,17 @@ export class Fleet {
     this.list.push(p);
   }
 
-  /** Reflections are taken from inside the car, so it must not see itself. */
-  setHeroVisible(visible: boolean): void {
-    for (const m of this.hero?.meshes ?? []) m.visible = visible && m.count > 0;
-    for (const w of this.heroWheels) w.mesh.visible = visible && w.mesh.count > 0;
+  /**
+   * Reflections are taken from inside the player's car, so it must not see itself, and at a cube face's
+   * size the other cars' LOD1 is indistinguishable from the full body and four wheels.
+   */
+  setReflectionPass(on: boolean): void {
+    for (const map of [this.hero, this.near])
+      for (const b of map.values()) for (const m of b.meshes) m.visible = !on && m.count > 0;
+    for (const set of [this.heroWheels, this.wheels, this.farWheels])
+      for (const w of set) w.mesh.visible = !on && w.mesh.count > 0;
+    if (this.calipers) this.calipers.mesh.visible = !on && this.calipers.mesh.count > 0;
+    for (const b of this.stand.values()) for (const m of b.meshes) m.visible = on && m.count > 0;
   }
 
   /** Give the player's paint and glass a live environment map. */
@@ -629,6 +643,7 @@ export class Fleet {
     eye: Vector3,
     lod: number,
     reach: number,
+    wheelReach: number,
     night: number,
     hazy: number,
     showroom = false,
@@ -638,8 +653,10 @@ export class Fleet {
     this.uniforms.time.value = frame.time;
     for (const b of this.near.values()) b.begin();
     for (const b of this.far.values()) b.begin();
-    this.hero?.begin();
+    for (const b of this.hero.values()) b.begin();
+    for (const b of this.stand.values()) b.begin();
     for (const w of this.wheels) w.begin();
+    for (const w of this.farWheels) w.begin();
     for (const w of this.heroWheels) w.begin();
     this.calipers?.begin();
     this.lights.begin();
@@ -665,14 +682,24 @@ export class Fleet {
       const look = this.lookFor(p, frame);
       const paint = this.paintOf(p, frame, look);
       if (p.visible) {
-        const batch = isPlayer ? this.heroBatch(p.kind) : this.batch(p.near ? this.near : this.far, p.kind, !p.near);
+        const batch = isPlayer
+          ? this.nearBatch(this.hero, p.kind, look, this.heroMaterials, 1)
+          : p.near
+            ? this.nearBatch(this.near, p.kind, look, this.fleetMats, 48)
+            : this.lodBatch(this.far, p.kind);
         this.compose(this.m, p.x, p.y, p.z, p.heading, p.pitch, p.roll);
         const o = batch.add(this.m);
         if (o >= 0) this.writeData(batch.data, o, p, look, paint);
+        if (this.mirrored && p.near && !isPlayer) {
+          const copy = this.lodBatch(this.stand, p.kind);
+          const at = copy.add(this.m);
+          if (at >= 0) this.writeData(copy.data, at, p, look, paint);
+        }
         if (p.near) {
           const steer = this.still ? 0.32 : car.steer;
           const spin = this.still ? 0 : car.wheelSpin % (Math.PI * 2);
-          this.addWheels(p, look, isPlayer ? this.heroWheels : this.wheels, steer, spin);
+          const pools = isPlayer ? this.heroWheels : p.dist < wheelReach ? this.wheels : this.farWheels;
+          this.addWheels(p, look, pools, steer, spin);
         }
       }
       // lights spill into view even when the car itself is just off screen
@@ -682,17 +709,20 @@ export class Fleet {
     this.updateLights(frame, night);
     for (const b of this.near.values()) b.commit();
     for (const b of this.far.values()) b.commit();
-    this.hero?.commit();
+    for (const b of this.hero.values()) b.commit();
+    for (const b of this.stand.values()) {
+      b.commit();
+      for (const m of b.meshes) m.visible = false;
+    }
     for (const w of this.wheels) w.commit();
+    for (const w of this.farWheels) w.commit();
     for (const w of this.heroWheels) w.commit();
     this.calipers?.commit();
   }
 
   dispose(): void {
-    for (const b of this.near.values()) b.dispose(this.scene);
-    for (const b of this.far.values()) b.dispose(this.scene);
-    this.hero?.dispose(this.scene);
-    for (const w of [...this.wheels, ...this.heroWheels]) {
+    for (const map of [this.near, this.far, this.hero, this.stand]) for (const b of map.values()) b.dispose(this.scene);
+    for (const w of [...this.wheels, ...this.farWheels, ...this.heroWheels]) {
       this.scene.remove(w.mesh);
       w.dispose();
     }

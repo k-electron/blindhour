@@ -125,11 +125,15 @@ export class Rain {
     u.camVel.value.copy(camVel);
     u.center.value.set(cx, groundY, cz);
     u.groundY.value = groundY;
-    const on = amount > 0.02;
-    this.streaks.mesh.visible = this.splashes.mesh.visible = on;
-    if (!on) return;
+    this.show(true);
+    if (amount <= 0.02) return;
     this.streaks.geometry.instanceCount = Math.round(this.max * Math.min(1, amount));
     this.splashes.geometry.instanceCount = Math.round(this.maxSplash * Math.min(1, amount));
+  }
+
+  /** Draw the rain, if there is any, or leave it out of this pass. */
+  show(visible: boolean): void {
+    this.streaks.mesh.visible = this.splashes.mesh.visible = visible && this.uniforms.amount.value > 0.02;
   }
 
   dispose(): void {

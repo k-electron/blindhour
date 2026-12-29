@@ -12,6 +12,8 @@ export interface TierConfig {
   aa: 'none' | 'fxaa' | 'smaa';
   /** Metres beyond which cars draw as LOD1. */
   lodDistance: number;
+  /** Metres beyond which other cars get the cheap wheels. */
+  wheelDistance: number;
   /** Metres beyond which other cars are not drawn at all. */
   drawDistance: number;
   /** Cube camera resolution for the player's paint; 0 uses the city environment. */
@@ -36,6 +38,7 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloomScale: 0.25,
     aa: 'fxaa',
     lodDistance: 12,
+    wheelDistance: 5,
     drawDistance: 180,
     reflections: 0,
     headlight: false,
@@ -53,6 +56,7 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloomScale: 0.4,
     aa: 'fxaa',
     lodDistance: 30,
+    wheelDistance: 7,
     drawDistance: 300,
     reflections: 0,
     headlight: true,
@@ -70,6 +74,7 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloomScale: 0.5,
     aa: 'smaa',
     lodDistance: 38,
+    wheelDistance: 9,
     drawDistance: 420,
     reflections: 128,
     headlight: true,
@@ -87,6 +92,7 @@ export const TIERS: Record<Tier, TierConfig> = {
     bloomScale: 0.5,
     aa: 'smaa',
     lodDistance: 60,
+    wheelDistance: 16,
     drawDistance: 600,
     reflections: 256,
     headlight: true,
