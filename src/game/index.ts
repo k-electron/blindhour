@@ -55,6 +55,7 @@ const LIVE: ReadonlySet<Screen> = new Set<Screen>([
 const START_CAR = 'wick-coupe';
 const NEUTRAL: CarInput = { throttle: 0, brake: 0, steer: 0, handbrake: true, nitro: false };
 const EVENT_RADIUS = 16;
+const GUIDE_ARRIVED = 12;
 const POI_RADIUS = 13;
 
 export class Game implements GameActions {
@@ -1001,7 +1002,8 @@ export class Game implements GameActions {
     const car = this.sim.state.player.car;
     if (!this.gps) return;
     const { x, z } = this.gps;
-    if ((x - car.x) ** 2 + (z - car.z) ** 2 < 25 ** 2) {
+    // The automatic line reaches right into the start circle, so it never ends short of the prompt.
+    if ((x - car.x) ** 2 + (z - car.z) ** 2 < (this.gps.auto ? GUIDE_ARRIVED : 25) ** 2) {
       this.dropGps();
       return;
     }
@@ -1048,7 +1050,7 @@ export class Game implements GameActions {
     const open = id && id !== this.dismissed && this.store.available.value.includes(id);
     const w = open && !sim.run && sim.pursuit.phase === 'none' ? eventById(id)?.waypoints[0] : undefined;
     const car = sim.player.car;
-    if (!w || (w.x - car.x) ** 2 + (w.z - car.z) ** 2 < 25 ** 2) {
+    if (!w || (w.x - car.x) ** 2 + (w.z - car.z) ** 2 < GUIDE_ARRIVED ** 2) {
       if (this.gps) this.dropGps();
     } else if (this.gps?.x !== w.x || this.gps.z !== w.z)
       this.gps = { x: w.x, z: w.z, route: null, next: 0, auto: true };
