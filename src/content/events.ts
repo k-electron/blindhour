@@ -326,7 +326,7 @@ export const EVENTS: EventDef[] = [
       id: 's-tug-basin',
       type: 'circuit',
       name: 'Tug Basin',
-      d: 0.3,
+      d: 0.26,
       cash: 3600,
       rep: 340,
       lvl: 1,

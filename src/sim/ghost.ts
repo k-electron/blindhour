@@ -68,7 +68,14 @@ export function sampleGhost(track: GhostTrack, t: number, hint: number, out: Gho
   out.z = catmull(at(i - 1, 3), at(i, 3), at(i + 1, 3), at(i + 2, 3), k);
   out.heading = lerpAngle(at(i, 4), at(i + 1, 4), k);
   out.speed = at(i, 5) + (at(i + 1, 5) - at(i, 5)) * k;
-  out.done = t >= (d[(n - 1) * STRIDE] as number);
+  const past = t - (d[(n - 1) * STRIDE] as number);
+  out.done = past >= 0;
+  // The last sample can fall a few metres short of the finish line: carry on through it, don't stop dead.
+  if (past > 0) {
+    const run = out.speed * Math.min(past, 1);
+    out.x += Math.sin(out.heading) * run;
+    out.z += Math.cos(out.heading) * run;
+  }
   return i;
 }
 
