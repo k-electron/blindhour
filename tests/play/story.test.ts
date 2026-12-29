@@ -41,10 +41,15 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
     return until?.() ?? false;
   };
 
-  /** Pick the quickest car owned (or worth buying) and put the spare cash into it. */
+  /**
+   * Drive the car owned that can be made the quickest (a player handed a better car takes it, upgrades or not),
+   * or a clearly quicker dealer car, and put the spare cash into it.
+   */
+  const full = Object.fromEntries(UPGRADE_SLOTS.map((slot) => [slot, MAX_UPGRADE]));
+  const ceiling = (id: string) => pace(tunedSpec(carById(id), full));
   const shop = () => {
     const save = game.currentSave()!;
-    const rate = (i: number) => pace(tunedSpec(carById(save.cars[i]!.carId), save.cars[i]!.upgrades));
+    const rate = (i: number) => ceiling(save.cars[i]!.carId);
     let best = 0;
     for (let i = 1; i < save.cars.length; i++) if (rate(i) > rate(best)) best = i;
     // A dealer car worth having: clearly quicker than what we drive, with money left for parts.
@@ -53,7 +58,8 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
         !c.storyOnly &&
         c.price <= save.cash * 0.8 &&
         c.unlockLevel <= save.level &&
-        pace(c.spec) > rate(best) + 8 &&
+        pace(c.spec) > pace(tunedSpec(carById(save.cars[best]!.carId), save.cars[best]!.upgrades)) + 8 &&
+        ceiling(c.id) > rate(best) &&
         !save.cars.some((o) => o.carId === c.id),
     ).sort((a, b) => pace(b.spec) - pace(a.spec))[0];
     if (buy) game.buyCar(buy.id);

@@ -428,7 +428,7 @@ const DEALER: Entry[] = [
     model: 'Nocturne',
     cls: 'S',
     mesh: 'super2',
-    price: 225000,
+    price: 160000,
     level: 18,
     kmh: 362,
     accel: 10.8,
