@@ -105,11 +105,14 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
   const ghostPose: GhostSample = { x: 0, y: 0, z: 0, heading: 0, speed: 0, done: false };
   let info: RouteInfo | null = null;
   let difficulty = 0.5;
+  /** 1 in the very first races, 0 from difficulty 0.12 up: rivals that wait for a driver still learning. */
+  let rookie = 0;
   let straight = false;
 
   function setup(route: RouteInfo, diff: number, drag: boolean): void {
     info = route;
     difficulty = clamp(diff, 0, 1);
+    rookie = clamp((0.12 - difficulty) / 0.07, 0, 1);
     straight = drag;
   }
 
@@ -117,8 +120,8 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     const run = info as RouteInfo;
     const car = r.u.agent.car;
     r.who = PERSONALITIES[(slot + Math.floor(ctx.rng() * 2)) % PERSONALITIES.length] as Personality;
-    const skill = 0.5 + 0.3 * difficulty;
-    const top = car.spec.topSpeed * (0.83 + 0.14 * difficulty);
+    const skill = (0.5 + 0.3 * difficulty) * (1 - 0.2 * rookie);
+    const top = car.spec.topSpeed * (0.83 + 0.14 * difficulty) * (1 - 0.2 * rookie);
     const w = ctx.state.wetness;
     r.profile = speedProfile(
       run,
@@ -269,8 +272,11 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
       hold(car, input);
       return;
     }
-    // Rubber band: never more than 8 % of pace either way.
-    r.pace = damp(r.pace, 1 + clamp(gap / 300, -1, 1) * 0.08, 0.6, dt);
+    // Rubber band: never more than 8 % of pace either way, except that a beginner who has fallen behind is
+    // waited for, and sooner.
+    const band =
+      gap < 0 ? clamp(gap / (300 - 240 * rookie), -1, 0) * (0.08 + 0.44 * rookie) : clamp(gap / 300, 0, 1) * 0.08;
+    r.pace = damp(r.pace, 1 + band, 0.6, dt);
     if (think) steerAround(r);
     r.avoid = damp(r.avoid, r.avoidGoal, 3.5, dt);
 
@@ -295,6 +301,8 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     // Past the flag on a circuit: cruise.
     if (r.done) vt = Math.min(vt, 16);
     drive(car, tx, tz, vt, input);
+    // A first race: they are slow off the line.
+    if ((ctx.state.run?.time ?? 9) < 3 * rookie) input.throttle *= 0.35;
 
     // Show-off drifts on the hard corners.
     r.driftCool -= dt;
@@ -312,7 +320,13 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
 
     const ahead = r.profile[sampleRoute(route, r.s + 40 + v, pose)] as number;
     const open = straight || (ahead > v + 9 && Math.abs(input.steer) < 0.3 && !car.drifting);
-    input.nitro = !r.done && open && v > 14 && r.pace > 0.97 && car.nitro > (car.nitroOn ? 0.02 : 0.45 / r.who.nitro);
+    input.nitro =
+      !r.done &&
+      rookie < 0.5 &&
+      open &&
+      v > 14 &&
+      r.pace > 0.97 &&
+      car.nitro > (car.nitroOn ? 0.02 : 0.45 / r.who.nitro);
     // Rivals earn nitro from their driving at a modest flat rate.
     car.nitro = Math.min(1, car.nitro + 0.022 * r.who.nitro * dt);
 

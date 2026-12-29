@@ -54,6 +54,8 @@ export class Autopilot {
   private readonly stretch = newStretch();
   private readonly everywhere = newStretch();
   private readonly stuck = newUnstick();
+  /** Times it has had to back out since it last got going. */
+  private backOuts = 0;
 
   private info: RouteInfo | null = null;
   private profile: Float32Array = new Float32Array(0);
@@ -99,6 +101,7 @@ export class Autopilot {
     this.needsReset = false;
     this.progress = this.stalled = this.tap = this.hold = this.backOff = this.clearing = 0;
     this.stuck.slow = this.stuck.reverse = this.stuck.total = 0;
+    this.backOuts = 0;
   }
 
   /** maxSpeed caps cruising speed in m/s. */
@@ -118,6 +121,7 @@ export class Autopilot {
       this.own = null;
       // A new start: nothing left over from getting stuck or backing off before it.
       this.stuck.slow = this.stuck.reverse = this.stuck.total = 0;
+      this.backOuts = 0;
       this.backOff = this.clearing = this.pinned = this.tap = this.hold = 0;
       return;
     }
@@ -148,10 +152,17 @@ export class Autopilot {
       want = this.follow(sim, this.own ?? run.route, this.own ? CRUISE : style, maxSpeed, dt, out);
     } else want = this.cruise(sim, dt, out, maxSpeed);
 
+    // A short stab at the brake starts a drift: only drift events want one, so never quite floor it.
+    if (type !== 'drift') out.brake = Math.min(out.brake, 0.89);
+
+    const backing = this.stuck.reverse > 0;
     unstick(sim.player.car, out, this.stuck, want, dt);
+    if (!backing && this.stuck.reverse > 0) this.backOuts++;
+    if (sim.player.car.speed > 15) this.backOuts = 0;
     // Wedged: after two goes at backing out, a person presses the button.
-    if (this.stuck.total > 2.5) {
+    if (this.backOuts > 2 || this.stuck.total > 2.5) {
       this.needsReset = true;
+      this.backOuts = 0;
       this.stuck.total = 0;
     }
   }
