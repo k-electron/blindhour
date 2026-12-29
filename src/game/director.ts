@@ -53,12 +53,23 @@ export function objectiveFor(
   save: SaveGame,
   events: EventDef[],
   chapters: Chapter[],
+  beats: StoryBeat[],
   available: string[],
   bossName: (id: string) => string,
 ): { text: string; eventId?: string } {
   const c = chapters.find((x) => x.n === save.chapter);
   if (!c) return { text: 'The city is yours. Drive.' };
   const boss = events.find((e) => e.id === c.bossEvent);
+  if (boss && hasWon(save, boss.id) && save.chapter < chapters.length) {
+    // Something besides the boss still gates the next chapter.
+    const gate = beats
+      .filter((b) => b.effects?.some((e) => e.type === 'chapter' && e.chapter === save.chapter + 1))
+      .flatMap((b) => b.when.wins ?? [])
+      .find((id) => !hasWon(save, id));
+    const e = events.find((x) => x.id === gate);
+    if (e) return { text: `One more before the end: ${e.name}`, eventId: e.id };
+    return { text: 'Keep driving. The crew will call.' };
+  }
   if (boss && hasWon(save, boss.id))
     return { text: 'The city is yours. Beat your best times or find the last of the tapes.' };
   if (boss && available.includes(boss.id))

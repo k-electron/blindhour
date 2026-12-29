@@ -828,7 +828,7 @@ export class Game implements GameActions {
       if (s.beats.includes(b.id))
         for (const e of b.effects ?? []) if (e.type === 'unlock-event') this.unlocked.push(e.eventId);
     this.store.available.value = availableEvents(s, EVENTS, CHAPTERS, this.unlocked);
-    this.store.objective.value = objectiveFor(s, EVENTS, CHAPTERS, this.store.available.value, (id) => {
+    this.store.objective.value = objectiveFor(s, EVENTS, CHAPTERS, BEATS, this.store.available.value, (id) => {
       const c = CHARACTERS.find((x) => x.id === id);
       return c ? c.handle || c.name : id;
     });
