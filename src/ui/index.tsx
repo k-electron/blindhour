@@ -122,6 +122,27 @@ function App({ store, actions, input, root }: Omit<Ui, 'setBack'> & { root: HTML
     return () => root.removeEventListener('focusin', onFocus);
   }, []);
 
+  // A finger or button that went down on one screen must not click whatever appears under it on the next:
+  // a thumb on BRAKE as the results come up would otherwise press "Race again".
+  useEffect(() => {
+    let from = store.screen.peek();
+    const down = (): void => {
+      from = store.screen.peek();
+    };
+    const click = (e: MouseEvent): void => {
+      // Keyboard and pad confirms are synthetic clicks with no press count.
+      if (e.detail === 0 || from === store.screen.peek()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('click', click, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('click', click, true);
+    };
+  }, []);
+
   // Phones: fill the screen and hold landscape from the first touch. Refusals are fine.
   useEffect(() => {
     const go = (e: PointerEvent): void => {

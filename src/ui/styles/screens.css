@@ -1287,9 +1287,6 @@
     bottom: var(--pb);
     z-index: 2;
   }
-  .side-foot .btn:first-child {
-    display: none;
-  }
   .side-foot .btn::before {
     background: rgba(10, 8, 20, 0.85);
   }
@@ -1306,6 +1303,7 @@
   }
   .slot-detail {
     position: fixed;
+    z-index: 2; /* above the drag-to-orbit stage, or the Buy button cannot be tapped */
     right: var(--pr);
     top: calc(var(--pt) + 4.5rem);
     width: 19rem;

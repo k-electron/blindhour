@@ -678,6 +678,14 @@
   }
 }
 
+/* a hidden lesson must not leave its control flashing */
+.hud.nolesson [data-touch]::before,
+.hud.nolesson .mapbox canvas,
+.hud.nolesson .nitro-label {
+  outline: none !important;
+  animation: none !important;
+}
+
 /* ---------- touch ---------- */
 .touch {
   position: absolute;

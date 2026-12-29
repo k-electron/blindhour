@@ -234,9 +234,11 @@ function Upgrades({ owned, def }: { owned: OwnedCar; def: CarDef }) {
               data-autofocus={i === 0 ? '' : undefined}
               aria-label={`${UPGRADES[s].name}, level ${have} of ${MAX_UPGRADE}${price ? `, upgrade for ${money(price)}` : ''}`}
               onFocus={() => setSlot(s)}
-              onClick={() => {
+              onClick={(e) => {
+                // A tap or click only chooses (the Buy button spends). Enter and pad confirm, which
+                // arrive as synthetic clicks, buy the focused part.
                 if (slot !== s) setSlot(s);
-                else if (price) actions.buyUpgrade(s);
+                else if (price && e.detail === 0) actions.buyUpgrade(s);
               }}
             >
               <b>{UPGRADES[s].name}</b>
