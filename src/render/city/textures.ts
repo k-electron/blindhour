@@ -236,24 +236,40 @@ function icon(g: CanvasRenderingContext2D, kind: Icon, x: number, y: number, r: 
   g.stroke();
 }
 
-/** Stroke a path-or-text twice wide and soft, then a hot thin core: reads as a gas tube. */
+/** Stroke a path-or-text soft and then hot: reads as a gas tube. */
 function glowStroke(g: CanvasRenderingContext2D, color: string, draw: () => void, width: number): void {
   g.lineJoin = 'round';
   g.lineCap = 'round';
   g.strokeStyle = color;
   g.shadowColor = color;
-  g.shadowBlur = width * 4;
-  g.lineWidth = width * 1.6;
-  draw();
-  g.shadowBlur = width * 1.5;
+  g.shadowBlur = width * 3;
   g.lineWidth = width;
   draw();
   g.shadowBlur = 0;
-  g.globalAlpha = 0.75;
+  g.globalAlpha = 0.7;
   g.strokeStyle = '#ffffff';
-  g.lineWidth = width * 0.32;
+  g.lineWidth = width * 0.3;
   draw();
   g.globalAlpha = 1;
+}
+
+/** Filled lettering with a halo: what a tube word looks like from the street. */
+function glowText(g: CanvasRenderingContext2D, color: string, text: string, x: number, y: number): void {
+  g.fillStyle = color;
+  g.shadowColor = color;
+  g.shadowBlur = 16;
+  g.fillText(text, x, y);
+  g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(255,255,255,0.6)';
+  g.lineWidth = 1.6;
+  g.strokeText(text, x, y);
+}
+
+/** The dark board that tubes are mounted on, so they read against a lit wall. */
+function backing(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  g.shadowBlur = 0;
+  g.fillStyle = '#0c0a13';
+  g.fillRect(x, y, w, h);
 }
 
 export function signAtlas(): SignAtlas {
@@ -297,9 +313,10 @@ export function signAtlas(): SignAtlas {
       fit(g, sub.toUpperCase(), w - 190, 34, `700 #px ${CONDENSED}`);
       g.fillText(sub.toUpperCase(), x + 322, y + 178);
     } else if (tube) {
+      backing(g, x, y + 20, w, h - 40);
       glowStroke(g, col, () => icon(g, ic, x + 76, y + 120, 46), 7);
       fit(g, name, w - 160, 104, `italic 800 #px ${CONDENSED}`);
-      glowStroke(g, col, () => g.strokeText(name, x + 318, y + 106), 5);
+      glowText(g, col, name, x + 318, y + 106);
       g.fillStyle = '#fff4e6';
       g.shadowColor = col;
       g.shadowBlur = 14;
@@ -316,8 +333,9 @@ export function signAtlas(): SignAtlas {
       g.fillText(sub, x + w / 2, y + 188);
       // punch the dot matrix
       g.fillStyle = 'rgba(8,6,14,0.82)';
-      for (let q = y + 24; q < y + h - 24; q += 7) g.fillRect(x + 8, q, w - 16, 2.4);
-      for (let q = x + 8; q < x + w - 8; q += 7) g.fillRect(q, y + 24, 2.4, h - 48);
+      g.fillStyle = 'rgba(8,6,14,0.55)';
+      for (let q = y + 24; q < y + h - 24; q += 7) g.fillRect(x + 8, q, w - 16, 2);
+      for (let q = x + 8; q < x + w - 8; q += 7) g.fillRect(q, y + 24, 2, h - 48);
       g.fillStyle = col;
       for (let q = x + 26; q < x + w - 20; q += 30) {
         g.beginPath();
@@ -367,7 +385,8 @@ export function signAtlas(): SignAtlas {
     g.textBaseline = 'middle';
     const step = Math.min(140, (h - 80) / name.length);
     const top = y + h / 2 - (step * (name.length - 1)) / 2;
-    if (!tube) {
+    if (tube) backing(g, x, y, w, h);
+    else {
       g.fillStyle = col;
       g.fillRect(x + 30, y + 10, w - 60, h - 20);
       g.fillStyle = '#0b0a12';
@@ -376,7 +395,7 @@ export function signAtlas(): SignAtlas {
     g.font = `900 ${Math.floor(step * 0.95)}px ${CONDENSED}`;
     for (let k = 0; k < name.length; k++) {
       const cy = top + k * step;
-      if (tube) glowStroke(g, col, () => g.strokeText(name[k], x + w / 2, cy), 6);
+      if (tube) glowText(g, col, name[k], x + w / 2, cy);
       else {
         g.fillStyle = col;
         g.shadowColor = col;
@@ -427,7 +446,7 @@ const ADS: Array<[string, string, string, string, 'eye' | 'car' | 'can' | 'sun' 
   ['SLEEP SOUNDLY.', 'SAFEST CITY ON EARTH . LUMEN CIVIC', '#0b1d33', '#e8f6ff', 'eye'],
   ['STAY AWAKE.', 'KICKDOWN ENERGY', '#f2541b', '#140a06', 'can'],
   ['88.1 AFTER DARK', 'TALLYMAN RADIO', '#1a0f2e', '#ffb057', 'wave'],
-  ['GRIP IS A CHOICE', 'VANTABLOC TYRES', '#0d0d0f', '#ffd21f', 'car'],
+  ['GRIP IS A CHOICE', 'GRIPWORTH TYRES', '#0d0d0f', '#ffd21f', 'car'],
   ['COME DOWN TO SALTWAY', 'THE TIDE IS FREE', '#0f6c78', '#fff1d6', 'sun'],
   ['YOUR PLATE. OUR PROMISE.', 'SOLACE MUTUAL', '#101b16', '#7dffb0', 'car'],
   ['CURFEW IS CARE', 'A LUMEN CIVIC MESSAGE', '#e9eef2', '#0a1b2a', 'eye'],

@@ -249,7 +249,8 @@ export function skylineMaterial(): MeshBasicNodeMaterial {
   const info = attribute('aInfo', 'vec4'); // style, seed, base y, chunk x + 32 * chunk z
   const tint = attribute('aTint', 'vec3');
   // the whole box folds to a point once its chunk is drawn in detail
-  const chunk = vec2(info.w.mod(32), floor(info.w.div(32)));
+  const id32 = floor(info.w.add(0.5));
+  const chunk = vec2(id32.mod(32), floor(id32.div(32)));
   m.positionNode = select(maskRead(chunk).greaterThan(0.5), vec3(0, -100, 0), positionLocal);
   const vInfo = varying(info);
   const vTint = varying(tint);
@@ -348,13 +349,9 @@ export function haloMaterial(): MeshBasicNodeMaterial {
   return m;
 }
 
-/** Painted signs: a lit panel, or bare glowing tubes drawn additively over the wall. */
+/** Shop signs: a lit panel, or glowing tubes on a dark board; a few of them stutter. */
 export function signMaterial(map: Texture, tube: boolean): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial(
-    tube
-      ? { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }
-      : { side: DoubleSide },
-  );
+  const m = new MeshBasicNodeMaterial({ side: DoubleSide });
   const t = texture(map);
   const sign = attribute('aSign', 'vec2'); // flicker seed, brightness
   const faulty = step(0.93, fract(sign.x.mul(13.7)));
@@ -363,8 +360,7 @@ export function signMaterial(map: Texture, tube: boolean): MeshBasicNodeMaterial
   const power = mix(float(0.55), float(tube ? 2.2 : 1.2), U.night)
     .mul(sign.y)
     .mul(flicker);
-  m.colorNode = vec4(t.rgb.mul(power), tube ? t.a : float(1));
-  if (tube) m.alphaTest = 0.02;
+  m.colorNode = t.rgb.mul(power);
   return m;
 }
 
@@ -381,7 +377,8 @@ export function stencilMaterial(s: Shared, map: Texture): MeshLambertNodeMateria
 /** Instanced cards showing one atlas cell each (roadside boards and billboards). */
 export function cardMaterial(map: Texture, columns: number, rows: number, gain: number): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ side: DoubleSide });
-  const cell = attribute('aVar', 'float');
+  // rounded per pixel: an interpolated 4.0 can land on 3.99999 and pick the wrong row
+  const cell = floor(attribute('aVar', 'float').add(0.5));
   const offset = vec2(cell.mod(columns).div(columns), floor(cell.div(columns)).div(rows).negate());
   const t = texture(map, attribute('uv', 'vec2').add(offset));
   m.colorNode = t.rgb.mul(mix(float(0.5), float(gain), U.night));

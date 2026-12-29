@@ -50,7 +50,7 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
     const along = road.y;
     const hw = road.z;
     const len = road.w;
-    const lanes = max(info.x, 1);
+    const lanes = max(floor(info.x.add(0.5)), 1);
     const cls = floor(info.y.add(0.5));
     const kind = floor(info.z.add(0.5));
     const flags = floor(info.w.add(0.5));

@@ -320,42 +320,74 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
       const sh = hash22(vec2(bay.add(seed.mul(3)), seed.add(5)));
       const fu = fwidth(bu);
       const fv = fwidth(v);
-      const glassR = band(bf, float(0.5).sub(float(0.22).div(bw)), fu).mul(band(v.sub(1.75), 1.4, fv));
-      const open = step(sh.x, 0.8);
+      const bx = bf.mul(bw); // metres from the middle of the bay
+      const fm = fwidth(u);
+      const glassR = band(bf, float(0.5).sub(float(0.22).div(bw)), fu).mul(band(v.sub(1.78), 1.32, fv));
+      const open = step(sh.x, 0.74);
       const hue = sh.y;
       const shopCol = mix(
-        mix(vec3(1, 0.68, 0.36), vec3(0.72, 0.9, 1), step(0.45, hue)),
-        mix(vec3(1, 0.3, 0.55), vec3(0.25, 1, 0.75), step(0.82, hue)),
-        step(0.68, hue),
+        mix(vec3(1, 0.62, 0.28), vec3(0.6, 0.82, 1), step(0.5, hue)),
+        mix(vec3(1, 0.22, 0.48), vec3(0.18, 0.95, 0.68), step(0.86, hue)),
+        step(0.74, hue),
       );
-      const inner = float(0.55).toVar();
+      const inner = float(0.6).toVar();
       if (interiors) {
         If(dist.lessThan(90), () => {
           const size = vec2(bw, float(3.4));
           const local = vec2(bf.add(0.5).mul(bw), v);
           const dir = vec3(dot(V, T), V.y, dot(V, n).negate());
-          const r = room(local, dir, size, 5, sh.x);
-          // shelving and people-height shapes close to the glass
-          const shelf = pulse(v.div(0.55), 0.12, fv.div(0.55)).mul(step(v, 2.4)).mul(step(0.12, bf.abs()));
-          const fig = step(
-            v,
-            hash21(vec2(floor(bu.mul(5)), seed))
-              .mul(1.1)
-              .add(0.5),
-          ).mul(step(0.72, hash21(vec2(floor(bu.mul(5)), bay.add(3)))));
-          inner.assign(r.mul(float(1).sub(shelf.mul(0.45))).mul(float(1).sub(fig.mul(0.7))));
+          inner.assign(room(local, dir, size, 5, sh.x));
         });
       }
-      const mullion = max(band(bf, 0.008, fu), band(v.sub(2.55), 0.035, fv));
-      const shutter = pulse(v.div(0.16), 0.3, fv.div(0.16)).mul(0.5).add(0.6);
-      const wallCol = base.mul(0.55).mul(mix(0.8, 1.2, fine.x));
-      const col = mix(wallCol, mix(vec3(0.015), vec3(0.055, 0.056, 0.062).mul(shutter), float(1).sub(open)), glassR);
-      const lightOut = shopCol
-        .mul(inner)
-        .mul(mix(0.35, 1.25, U.night))
+      // goods on shelves, resolved only while they are bigger than a pixel
+      const close = float(1).sub(smoothstep(0.05, 0.2, fm));
+      const row = v.sub(0.55).div(0.56);
+      const item = vec2(floor(bx.div(0.24)).add(bay.mul(31)), floor(row).add(seed));
+      const gh = hash21(item);
+      const goods = step(fract(row), gh.mul(0.5).add(0.22))
+        .mul(step(0.3, gh))
+        .mul(step(0.55, v))
+        .mul(step(v, 2.2))
+        .mul(band(fract(bx.div(0.24)).sub(0.5), 0.4, fm.div(0.24)))
+        .mul(close);
+      const goodsCol = vec3(fract(gh.mul(7.1)), fract(gh.mul(13.3)), fract(gh.mul(3.7)))
+        .mul(0.9)
+        .add(0.1);
+      const plank = band(fract(row).sub(0.02), 0.04, fv.div(0.56)).mul(step(v, 2.25)).mul(close);
+      // somebody at the window
+      const who = bx.sub(sh.y.sub(0.5).mul(bw).mul(0.5));
+      const head = float(1).sub(smoothstep(0.13, 0.17, length(vec2(who, v.sub(1.66)))));
+      const body = float(1)
+        .sub(smoothstep(0.24, 0.29, abs(who).add(max(v.sub(1.25), 0).mul(1.1))))
+        .mul(step(v, 1.48));
+      const figure = max(head, body).mul(step(fract(sh.x.mul(11.3)), 0.4));
+      // frames, transom and a door
+      const door = bx.sub(bw.mul(0.27));
+      const jamb = band(abs(door).sub(0.5), 0.035, fm).mul(step(v, 2.55));
+      const posts = band(fract(bx.div(1.25)).sub(0.5), 0.022, fm.div(1.25)).mul(step(0.55, abs(door)));
+      const mullion = max(max(posts, jamb), band(v.sub(2.55), 0.04, fv));
+      const lamps = band(v.sub(2.92), 0.045, fv).mul(band(bf, 0.34, fu));
+      const rise = smoothstep(0.3, 3.1, v).mul(0.65).add(0.4);
+      const lit = mix(shopCol.mul(inner).mul(rise), goodsCol.mul(shopCol).mul(1.25), goods)
+        .mul(float(1).sub(plank.mul(0.7)))
+        .mul(float(1).sub(figure.mul(0.93)))
+        .add(shopCol.add(0.6).mul(lamps).mul(0.9));
+      const lightOut = lit
+        .mul(mix(0.16, 0.8, U.night))
         .mul(open)
         .mul(glassR)
         .mul(float(1).sub(mullion));
+      // closed bays pull down a ribbed steel shutter in whatever paint was cheap
+      const rib = mix(pulse(v.div(0.14), 0.3, fv.div(0.14)), float(0.3), smoothstep(0.03, 0.09, fv));
+      const paintPick = fract(sh.x.mul(29));
+      const shutterCol = mix(
+        mix(vec3(0.075, 0.08, 0.09), vec3(0.03, 0.07, 0.12), step(0.4, paintPick)),
+        vec3(0.11, 0.045, 0.028),
+        step(0.75, paintPick),
+      ).mul(rib.mul(0.7).add(0.65));
+      const wallCol = base.mul(0.55).mul(mix(0.8, 1.2, fine.x));
+      const glassCol = mix(shutterCol, vec3(0.014), open);
+      const col = mix(wallCol, mix(glassCol, vec3(0.03), mullion.mul(open)), glassR);
       // fascia with a painted name in light
       const fascia = band(v.sub(3.78), 0.36, fv).mul(band(bf, 0.46, fu));
       const letters = u.div(0.34);
@@ -372,7 +404,7 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
       const hot = mix(vec3(1, 0.25, 0.3), vec3(0.2, 0.85, 1), step(0.5, sh.x.mul(7).fract()));
       const signCol = mix(hot, vec3(1, 0.7, 0.3), step(0.7, fract(sh.y.mul(5))));
       albedo.assign(mix(col, signCol.mul(0.05), fascia));
-      emissive.assign(lightOut.add(sky.mul(fres).mul(glassR).mul(0.25)));
+      emissive.assign(lightOut.add(sky.mul(fres).mul(glassR).mul(open).mul(0.3)));
       emissive.addAssign(
         signCol
           .mul(lettering)
