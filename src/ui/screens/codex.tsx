@@ -58,7 +58,23 @@ export function Codex() {
 
   const locked = CODEX.filter((e) => e.section === section && !open(e)).length;
   return (
-    <ScreenFrame name="codex" eyebrow="How it all works" title="Codex" hints={<Hints tabs />}>
+    <ScreenFrame
+      name="codex"
+      eyebrow="How it all works"
+      title="Codex"
+      hints={<Hints tabs />}
+      right={
+        <input
+          class="search"
+          type="search"
+          data-nav="text"
+          placeholder="Search"
+          aria-label="Search the codex"
+          value={query}
+          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+        />
+      }
+    >
       <div class="codex-top">
         <Tabs
           tabs={SECTIONS.map((s) => ({
@@ -71,15 +87,6 @@ export function Codex() {
             setQuery('');
           }}
           label="Codex sections"
-        />
-        <input
-          class="search"
-          type="search"
-          data-nav="text"
-          placeholder="Search"
-          aria-label="Search the codex"
-          value={query}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
       <div class="codex">
