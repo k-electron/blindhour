@@ -20,7 +20,14 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${PORT}`,
     channel: 'chromium',
     launchOptions: {
-      args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader'],
+      args: [
+        '--enable-unsafe-webgpu',
+        '--enable-features=Vulkan',
+        '--use-webgpu-adapter=swiftshader',
+        // without these two the software WebGPU device is destroyed right after it is created
+        '--use-angle=vulkan',
+        '--use-vulkan=swiftshader',
+      ],
     },
     trace: 'off',
     screenshot: 'only-on-failure',

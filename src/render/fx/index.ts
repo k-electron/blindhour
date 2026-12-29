@@ -333,7 +333,7 @@ export class Fx {
             this.air[0] + 0.16,
             this.air[1] + 0.17,
             this.air[2] + 0.2,
-            0.16,
+            mine ? 0.11 : 0.16,
             2,
             3,
           );

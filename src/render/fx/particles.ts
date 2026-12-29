@@ -5,6 +5,7 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cos,
+  dot,
   float,
   length,
   max,
@@ -15,6 +16,7 @@ import {
   smoothstep,
   texture,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
@@ -22,8 +24,8 @@ import {
 import { AdditiveBlending, type DataTexture, MeshBasicNodeMaterial, NormalBlending, type Object3D } from 'three/webgpu';
 import { QuadPool } from '../pool';
 
-const STRIDE = 20;
-// x y z vx | vy vz life max | size grow r g | b a rot spin | drag grav stretch floor
+const STRIDE = 21;
+// x y z vx | vy vz life max | size grow r g | b a rot spin | drag grav stretch floor | ground
 
 function material(additive: boolean, map: DataTexture): MeshBasicNodeMaterial {
   const mat = new MeshBasicNodeMaterial({
@@ -47,6 +49,9 @@ function material(additive: boolean, map: DataTexture): MeshBasicNodeMaterial {
     ? mix(turned.mul(p.w), streak, smoothstep(float(0.5), float(2), length(vv)))
     : turned.mul(p.w);
   mat.vertexNode = cameraProjectionMatrix.mul(view.add(vec4(offset, 0, 0)));
+  // height of this corner above the road, so puffs melt into it instead of being sliced by it
+  const up = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xy;
+  const height = varying(p.y.add(dot(offset, up)).sub(attribute('iGround', 'float')));
   // fade puffs that are about to fill the lens
   const lens = smoothstep(float(0.8), float(3.5), view.z.negate());
   if (additive) {
@@ -57,7 +62,10 @@ function material(additive: boolean, map: DataTexture): MeshBasicNodeMaterial {
   } else {
     const t = texture(map, uv());
     mat.colorNode = col.xyz.mul(t.x.mul(0.9).add(0.45)).add(vec3(0.02).mul(uv().y));
-    mat.opacityNode = t.w.mul(col.w).mul(lens);
+    mat.opacityNode = t.w
+      .mul(col.w)
+      .mul(lens)
+      .mul(smoothstep(float(-0.02), float(0.5), height));
   }
   mat.fog = false;
   return mat;
@@ -78,6 +86,7 @@ export class Particles {
         ['iPos', 4],
         ['iCol', 4],
         ['iVel', 4],
+        ['iGround', 1],
       ],
       material(additive, map),
     );
@@ -129,6 +138,7 @@ export class Particles {
     d[o + 17] = grav;
     d[o + 18] = stretch;
     d[o + 19] = floor;
+    d[o + 20] = floor > -1e8 ? floor : y - 0.2;
   }
 
   update(dt: number): void {
@@ -170,6 +180,7 @@ export class Particles {
       out[q + 9] = d[o + 4] * s;
       out[q + 10] = d[o + 5] * s;
       out[q + 11] = d[o + 14];
+      out[q + 12] = d[o + 20];
     }
     pool.commit();
   }

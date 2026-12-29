@@ -130,8 +130,8 @@ export class CameraRig {
       const back = req.lookBack === true;
       const s = Math.sin(p.heading);
       const c = Math.cos(p.heading);
-      const fwd = hood ? 0.12 : p.kind.hz + 0.12;
-      const h = hood ? p.kind.height * 0.97 + 0.06 : 0.52;
+      const fwd = hood ? p.kind.hz * 0.34 : p.kind.hz + 0.12;
+      const h = hood ? p.kind.height * 0.84 + 0.12 : 0.52;
       const z = back ? -fwd - (hood ? 0.4 : 0) : fwd;
       this.pos.set(p.x + s * z, p.y + h + this.dip * 0.25 - p.pitch * z, p.z + c * z);
       const dir = back ? -1 : 1;

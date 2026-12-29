@@ -1,5 +1,5 @@
 /** The renderer: owns the WebGPU device, the scene and the frame. See contracts/render.ts. */
-import { ACESFilmicToneMapping, Frustum, Matrix4, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
+import { ACESFilmicToneMapping, Frustum, Group, Matrix4, Scene, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { Settings, TimeOfDay, Weather } from '../contracts/game';
 import type { GameRenderer, RenderFrame, Tier } from '../contracts/render';
 import type { World } from '../contracts/world';
@@ -8,12 +8,28 @@ import { type CarPose, Fleet } from './cars/fleet';
 import { CarLibrary } from './cars/models';
 import { type City, createCity } from './city';
 import { Fx } from './fx';
+import { Garage, SHOWROOM_Y } from './garage';
 import { type Grade, gradeUniforms, Post } from './post';
+import { Probe } from './probe';
 import { AutoQuality, pickTier, TIERS } from './quality';
+import { ResilientRenderer, type StageOptions } from './resilient';
 import { noiseTexture, puffTexture } from './textures';
 import { clamp, damp, smooth } from './util';
 
+const ORDER: readonly Tier[] = ['low', 'medium', 'high', 'ultra'];
+
+type SceneFog = Scene & { fogNode: City['fogNode'] | null };
+
 const LOOK = {
+  showroom: {
+    exposure: 1.1,
+    shadow: [0.94, 0.92, 1.08],
+    high: [1.03, 1.0, 0.97],
+    lift: [0.002, 0.0015, 0.005],
+    saturation: 1.04,
+    bloom: [0.26, 0.2, 1.15],
+    night: 1,
+  },
   blindhour: {
     exposure: 1.15,
     shadow: [0.86, 0.82, 1.16],
@@ -66,12 +82,45 @@ class BlindhourRenderer implements GameRenderer {
   private pixelRatio = 1;
   private hitFlash = 0;
   private streamed = false;
+  private garage!: Garage;
+  private probe: Probe | null = null;
+  private probeApplied = false;
+  private readonly fxGroup = new Group();
+  private inShowroom = false;
+  private cityFog: SceneFog['fogNode'] | null = null;
   private readonly frustum = new Frustum();
   private readonly viewProj = new Matrix4();
   private readonly camVel = new Vector3();
   private readonly lastCam = new Vector3();
   private readonly v = new Vector3();
   private readonly onTrauma = (a: number) => this.rig.addTrauma(a);
+  private readonly options: StageOptions;
+  private disposed = false;
+
+  constructor(options: StageOptions) {
+    this.options = options;
+  }
+
+  private tierFor(quality: Settings['quality']): Tier {
+    const tier = pickTier(quality, this.webgpu);
+    const cap = this.options.maxTier;
+    return cap && ORDER.indexOf(tier) > ORDER.indexOf(cap) ? cap : tier;
+  }
+
+  private watchForLoss(renderer: WebGPURenderer): void {
+    const lost = () => {
+      if (!this.disposed) this.options.onLost();
+    };
+    // WebGPU: listen on the device itself, three ignores some loss reasons
+    const device = (renderer.backend as { device?: { lost?: Promise<unknown> } }).device;
+    void device?.lost?.then(lost);
+    const target = renderer as unknown as { onDeviceLost(info: unknown): void };
+    const base = target.onDeviceLost;
+    target.onDeviceLost = (info) => {
+      base.call(renderer, info);
+      lost();
+    };
+  }
 
   async init(
     canvas: HTMLCanvasElement,
@@ -82,13 +131,19 @@ class BlindhourRenderer implements GameRenderer {
     this.world = world;
     this.settings = settings;
     onProgress(0.02, 'Warming up the graphics card');
-    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    const renderer = new WebGPURenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+      forceWebGL: this.options.forceWebGL,
+    });
     await renderer.init();
     this.renderer = renderer;
+    this.watchForLoss(renderer);
     this.webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.info.autoReset = false;
-    this.tier = pickTier(settings.quality, this.webgpu);
+    this.tier = this.tierFor(settings.quality);
     this.auto.reset(settings.quality === 'auto', this.tier);
     const cfg = TIERS[this.tier];
     this.width = canvas.clientWidth || window.innerWidth;
@@ -102,8 +157,14 @@ class BlindhourRenderer implements GameRenderer {
 
     onProgress(0.55, 'Rolling the cars out');
     await this.library.load((p) => onProgress(0.55 + p * 0.3, 'Rolling the cars out'));
-    this.fleet = new Fleet(this.scene, this.library, noiseTexture(), cfg);
-    this.fx = new Fx(this.scene, puffTexture(), cfg);
+    const noise = noiseTexture();
+    this.fleet = new Fleet(this.scene, this.library, noise, cfg);
+    this.scene.add(this.fxGroup);
+    this.fx = new Fx(this.fxGroup, puffTexture(), cfg);
+    this.cityFog = (this.scene as SceneFog).fogNode;
+    this.garage = new Garage(renderer, noise, cfg.mirror);
+    this.scene.add(this.garage.group);
+    if (cfg.reflections) this.probe = new Probe(renderer, cfg.reflections);
 
     onProgress(0.9, 'Tuning the lights');
     this.post = new Post(renderer, this.scene, this.rig.camera, cfg, this.grade, settings.motionBlur);
@@ -117,17 +178,35 @@ class BlindhourRenderer implements GameRenderer {
     this.time = time;
     this.weather = weather;
     if (!this.city) return;
-    const look = LOOK[time];
     this.city.setAtmosphere(time, weather, instant);
     this.fx.setAtmosphere(time, weather, instant);
+    this.applyLook();
+  }
+
+  /** Exposure, grade and bloom for wherever the camera is. */
+  private applyLook(): void {
+    const look = LOOK[this.inShowroom ? 'showroom' : this.time];
+    const clear = this.inShowroom || this.weather === 'clear';
     this.renderer.toneMappingExposure = look.exposure;
     const g = this.grade;
     g.shadow.value.fromArray(look.shadow);
     g.high.value.fromArray(look.high);
     g.lift.value.fromArray(look.lift);
-    g.saturation.value = look.saturation * (weather === 'fog' ? 0.9 : 1);
-    this.post.setBloom(look.bloom[0] * (weather === 'clear' ? 1 : 1.18), look.bloom[1], look.bloom[2]);
+    g.saturation.value = look.saturation * (!this.inShowroom && this.weather === 'fog' ? 0.9 : 1);
+    this.post.setBloom(look.bloom[0] * (clear ? 1 : 1.18), look.bloom[1], look.bloom[2]);
     this.fleet.uniforms.night.value = look.night;
+  }
+
+  private setShowroom(on: boolean): void {
+    this.inShowroom = on;
+    this.city.group.visible = !on;
+    this.fxGroup.visible = !on;
+    this.garage.group.visible = on;
+    (this.scene as SceneFog).fogNode = on ? null : this.cityFog;
+    this.scene.environment = on ? this.garage.environment : this.city.environment;
+    if (!on) this.rig.camera.clearViewOffset();
+    this.rig.reset();
+    this.applyLook();
   }
 
   applySettings(settings: Settings): void {
@@ -135,7 +214,7 @@ class BlindhourRenderer implements GameRenderer {
     this.settings = settings;
     if (!this.post) return;
     this.fleet.uniforms.calm.value = settings.reduceFlashing ? 1 : 0;
-    const tier = pickTier(settings.quality, this.webgpu);
+    const tier = this.tierFor(settings.quality);
     const tierChanged = previous.quality !== settings.quality && tier !== this.tier;
     if (previous.quality !== settings.quality) this.auto.reset(settings.quality === 'auto', tier);
     if (tierChanged) this.setTier(tier);
@@ -153,7 +232,7 @@ class BlindhourRenderer implements GameRenderer {
       this.grade,
       this.settings.motionBlur,
     );
-    this.setAtmosphere(this.time, this.weather, false);
+    this.applyLook();
   }
 
   private setTier(tier: Tier): void {
@@ -225,35 +304,67 @@ class BlindhourRenderer implements GameRenderer {
     this.handleEvents(frame);
 
     const camera = this.rig.camera;
-    this.rig.update(frame.camera, player, this.rival(frame), this.world, this.settings, frame.time, dt);
-    if (this.rig.cut || !this.streamed) {
+    const mode = frame.camera.mode;
+    const showroom = mode === 'garage' || mode === 'title';
+    const switched = showroom !== this.inShowroom;
+    if (switched) this.setShowroom(showroom);
+    if (!this.streamed) {
       this.streamed = true;
-      void this.city.preload(player.x, player.z, () => {});
-      this.camVel.set(0, 0, 0);
-      this.lastCam.copy(camera.position);
-    } else if (dt > 0) {
-      this.v.copy(camera.position).sub(this.lastCam).divideScalar(dt);
-      this.camVel.lerp(this.v, 1 - Math.exp(-8 * dt));
-      this.lastCam.copy(camera.position);
+      this.stream(player);
     }
-    this.city.update(player.x, player.z, camera, dt, frame.time);
+    const night = showroom ? 1 : LOOK[this.time].night;
+    const lod = TIERS[this.tier].lodDistance;
+    const hazy = this.weather === 'clear' ? 0 : 1;
+
+    if (showroom) {
+      fleet.showroom(SHOWROOM_Y, 0);
+      this.garage.camera(camera, frame.camera, frame.time, dt, Math.max(1, player.kind.hz / 2.3), switched);
+    } else {
+      this.rig.update(frame.camera, player, this.rival(frame), this.world, this.settings, frame.time, dt);
+      if (this.rig.cut || switched) {
+        this.stream(player);
+        this.camVel.set(0, 0, 0);
+        this.lastCam.copy(camera.position);
+      } else if (dt > 0) {
+        this.v.copy(camera.position).sub(this.lastCam).divideScalar(dt);
+        this.camVel.lerp(this.v, 1 - Math.exp(-8 * dt));
+        this.lastCam.copy(camera.position);
+      }
+      this.city.update(player.x, player.z, camera, dt, frame.time);
+    }
 
     this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.viewProj, camera.coordinateSystem);
-    const night = LOOK[this.time].night;
-    fleet.uniforms.wet.value = damp(fleet.uniforms.wet.value, this.fx.rainAmount, 1, dt);
-    fleet.draw(
-      frame,
-      this.frustum,
-      camera.position,
-      TIERS[this.tier].lodDistance,
-      night,
-      this.weather === 'clear' ? 0 : 1,
-    );
-    this.fx.update(frame, fleet, this.world, this.camVel);
+    fleet.uniforms.wet.value = damp(fleet.uniforms.wet.value, showroom ? 0.3 : this.fx.rainAmount, 1, dt);
+    fleet.draw(frame, this.frustum, camera.position, lod, night, hazy, showroom);
+    if (!showroom) this.fx.update(frame, fleet, this.world, this.camVel);
     fleet.lights.commit();
+    this.reflect(player);
     this.updatePost(frame, player, dt);
     this.post.render();
+  }
+
+  private stream(player: CarPose): void {
+    this.city
+      .preload(player.x, player.z, () => {})
+      .catch((e) => {
+        // a build still running when the stage was torn down has nothing left to build into
+        if (!this.disposed) console.error(e);
+      });
+  }
+
+  private reflect(player: CarPose): void {
+    const probe = this.probe;
+    if (!probe) return;
+    this.fleet.setHeroVisible(false);
+    this.v.set(player.x, player.y + 1, player.z);
+    // the first call fills all six faces so the paint never starts black
+    for (let i = probe.ready ? 5 : 0; i < 6; i++) probe.step(this.renderer, this.scene, this.v);
+    this.fleet.setHeroVisible(true);
+    if (!this.probeApplied) {
+      this.probeApplied = true;
+      this.fleet.setHeroEnvironment(probe.target.texture);
+    }
   }
 
   private updatePost(frame: RenderFrame, p: CarPose, dt: number): void {
@@ -294,7 +405,10 @@ class BlindhourRenderer implements GameRenderer {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.post?.dispose();
+    this.probe?.dispose();
+    this.garage?.dispose();
     this.fx?.dispose();
     this.fleet?.dispose();
     this.library.dispose();
@@ -304,5 +418,5 @@ class BlindhourRenderer implements GameRenderer {
 }
 
 export function createRenderer(): GameRenderer {
-  return new BlindhourRenderer();
+  return new ResilientRenderer((options) => new BlindhourRenderer(options));
 }

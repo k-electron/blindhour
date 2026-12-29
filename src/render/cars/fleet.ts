@@ -17,6 +17,7 @@ import {
   type Scene,
   Sphere,
   SpotLight,
+  type Texture,
   Vector3,
 } from 'three/webgpu';
 import { carById } from '../../content/cars';
@@ -165,6 +166,8 @@ export class Fleet {
   private readonly heroWheels: MatrixPool[] = [];
   private calipers: MatrixPool | null = null;
   private frameNo = 0;
+  /** Showroom: parked car, no road lights or driving effects. */
+  private still = false;
 
   private headlight: SpotLight | null = null;
   private readonly sirenLights: PointLight[] = [];
@@ -276,6 +279,33 @@ export class Fleet {
     return p;
   }
 
+  /** Park the player's car alone on the showroom floor. Call after solve(). */
+  showroom(y: number, heading: number): void {
+    const p = this.player;
+    if (!p) return;
+    p.x = 0;
+    p.z = 0;
+    p.y = p.groundY = y;
+    p.heading = heading;
+    p.pitch = p.roll = p.groundPitch = p.groundRoll = p.speed = 0;
+    this.list.length = 0;
+    this.list.push(p);
+  }
+
+  /** Reflections are taken from inside the car, so it must not see itself. */
+  setHeroVisible(visible: boolean): void {
+    for (const m of this.hero?.meshes ?? []) m.visible = visible && m.count > 0;
+    for (const w of this.heroWheels) w.mesh.visible = visible && w.mesh.count > 0;
+  }
+
+  /** Give the player's paint and glass a live environment map. */
+  setHeroEnvironment(map: Texture): void {
+    for (const m of this.heroMaterials) {
+      (m as Material & { envMap: Texture | null }).envMap = map;
+      m.needsUpdate = true;
+    }
+  }
+
   /** Interpolate every agent's pose. Call before the camera update. */
   solve(frame: RenderFrame, world: World): void {
     this.frameNo++;
@@ -354,8 +384,8 @@ export class Fleet {
     a[o + 9] = look.livery;
     a[o + 10] = look.spoiler;
     a[o + 11] = look.kit;
-    a[o + 12] = car.braking ? 1 : 0;
-    a[o + 13] = (p.agent as Agent).siren ? 1 : 0;
+    a[o + 12] = car.braking && !this.still ? 1 : 0;
+    a[o + 13] = (p.agent as Agent).siren && !this.still ? 1 : 0;
     a[o + 14] = hash1(p.id);
     a[o + 15] = car.disabled > 0 && (p.agent as Agent).kind !== 'player' ? 0 : 1;
   }
@@ -436,6 +466,10 @@ export class Fleet {
     const air = clamp(1 - (p.y - p.groundY) / 3, 0, 1);
     L.shadow(this.groundQuad(p, 0, 0, k.hx * 2.75, k.hz * 2.4, 0.035), air);
     if (p.dist > 160) return;
+    if (this.still) {
+      this.parked(p, look);
+      return;
+    }
     const lit = car.disabled > 0 && agent.kind !== 'player' ? 0 : 1;
     const fx = Math.sin(p.heading);
     const fz = Math.cos(p.heading);
@@ -501,8 +535,26 @@ export class Fleet {
     }
   }
 
+  private parked(p: CarPose, look: CarLook): void {
+    const k = p.kind;
+    if (look.underglow) {
+      this.lights.decalHex(this.groundQuad(p, 0, 0, k.hx * 4.6, k.hz * 3.1, 0.02), look.underglow, 1.3, DECAL.box);
+    }
+    this.compose(this.root, p.x, p.y, p.z, p.heading, 0, 0);
+    const fx = Math.sin(p.heading);
+    const fz = Math.cos(p.heading);
+    for (let i = 0; i < k.heads.length; i++) {
+      const h = this.v.copy(k.heads[i]).applyMatrix4(this.root);
+      this.lights.glare(h.x, h.y, h.z, 0.3, 1, 0.9, 0.72, 0.14, fx, 0, fz, 1);
+    }
+    for (let i = 0; i < k.tails.length; i++) {
+      const t = this.v.copy(k.tails[i]).applyMatrix4(this.root);
+      this.lights.glare(t.x, t.y, t.z, 0.3, 1, 0.04, 0.07, 0.12, -fx, 0, -fz, 1);
+    }
+  }
+
   private updateLights(frame: RenderFrame, night: number): void {
-    const p = this.player;
+    const p = this.still ? null : this.player;
     const hl = this.headlight;
     if (hl) {
       if (p) {
@@ -518,7 +570,7 @@ export class Fleet {
     this.sirenPick.length = 0;
     for (let i = 0; i < this.list.length; i++) {
       const c = this.list[i];
-      if (!(c.agent as Agent).siren || c.dist > 80) continue;
+      if (this.still || !(c.agent as Agent).siren || c.dist > 80) continue;
       // keep the closest few, sorted, without allocating
       let j = this.sirenPick.length;
       while (j > 0 && this.sirenPick[j - 1].dist > c.dist) {
@@ -548,7 +600,16 @@ export class Fleet {
   /**
    * Write all instances. Call `lights.commit()` afterwards, once effects have added their own.
    */
-  draw(frame: RenderFrame, frustum: Frustum, eye: Vector3, lod: number, night: number, hazy: number): void {
+  draw(
+    frame: RenderFrame,
+    frustum: Frustum,
+    eye: Vector3,
+    lod: number,
+    night: number,
+    hazy: number,
+    showroom = false,
+  ): void {
+    this.still = showroom;
     this.uniforms.time.value = frame.time;
     for (const b of this.near.values()) b.begin();
     for (const b of this.far.values()) b.begin();
@@ -568,7 +629,13 @@ export class Fleet {
       p.dist = Math.hypot(dx, dz);
       this.sphere.center.set(p.x, p.y + 0.8, p.z);
       this.sphere.radius = p.kind.hz + 1.5;
-      p.visible = isPlayer || frustum.intersectsSphere(this.sphere);
+      // a car the lens is inside (cutscene cameras in traffic) is left out of the shot
+      const swallowing =
+        !isPlayer &&
+        eye.y < p.y + p.kind.height + 0.6 &&
+        Math.abs(dx * Math.sin(p.heading) + dz * Math.cos(p.heading)) < p.kind.hz + 0.9 &&
+        Math.abs(dx * Math.cos(p.heading) - dz * Math.sin(p.heading)) < p.kind.hx + 0.7;
+      p.visible = isPlayer || (!swallowing && frustum.intersectsSphere(this.sphere));
       p.near = isPlayer || p.dist < lod;
       const look = this.lookFor(p, frame);
       const paint = this.paintOf(p, frame, look);
@@ -578,7 +645,9 @@ export class Fleet {
         const o = batch.add(this.m);
         if (o >= 0) this.writeData(batch.data, o, p, look, paint);
         if (p.near) {
-          this.addWheels(p, look, isPlayer ? this.heroWheels : this.wheels, car.steer, car.wheelSpin % (Math.PI * 2));
+          const steer = this.still ? 0.32 : car.steer;
+          const spin = this.still ? 0 : car.wheelSpin % (Math.PI * 2);
+          this.addWheels(p, look, isPlayer ? this.heroWheels : this.wheels, steer, spin);
         }
       }
       // lights spill into view even when the car itself is just off screen
