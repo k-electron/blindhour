@@ -84,6 +84,30 @@ describe('races', () => {
     expect(sane(sim)).toBe(true);
   }, 60_000);
 
+  it('walls off the side roads and brings a car that got behind one back to the course', () => {
+    const sim = makeSim();
+    const def = eventById('l-first-light');
+    if (!def) throw new Error('missing event');
+    sim.startEvent(def, { difficulty: 0.5, rivals: field(1) });
+    run(sim, 4, idle);
+    const barrier = sim.state.run?.barriers[0];
+    if (!barrier) throw new Error('no closed road');
+    // The barrier faces its junction: stand there and drive flat out into the closed road.
+    const dx = Math.sin(barrier.heading);
+    const dz = Math.cos(barrier.heading);
+    sim.teleport(barrier.x + dx * 14, barrier.y, barrier.z + dz * 14, barrier.heading + Math.PI);
+    run(sim, 3, floor);
+    const car = sim.state.player.car;
+    expect((car.x - barrier.x) * dx + (car.z - barrier.z) * dz).toBeGreaterThan(0);
+
+    sim.teleport(barrier.x - dx * 40, barrier.y, barrier.z - dz * 40, barrier.heading);
+    run(sim, 3, idle);
+    expect(sim.state.run?.offRoute).toBeGreaterThan(2);
+    sim.resetToRoad();
+    run(sim, 0.5, idle);
+    expect(sim.state.run?.offRoute).toBe(0);
+  }, 30_000);
+
   it('reports a finished drag once, and replays the recording as the Pale Car', () => {
     const sim = makeSim();
     const def = eventById('l-lantern-drag');
