@@ -367,6 +367,8 @@ export function createInput(source: Settings | ReadonlySignal<Settings>, el: HTM
   };
 
   const drop = (): void => {
+    // A held look-back must be let go too, or the camera stays looking back after a pause or tab switch.
+    for (const code of keys) if (actionFor(code) === 'lookback') emit('lookback', false);
     keys.clear();
     for (const id of [...pointers.keys()]) release(id);
     steer = 0;

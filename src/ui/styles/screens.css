@@ -1415,6 +1415,14 @@
   color: var(--night) !important;
   background: var(--sodium);
 }
+.bh p.entry.off {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.article .btn {
+  margin-bottom: 0.75rem;
+}
 .unread {
   flex: none;
   width: 0.625rem;
