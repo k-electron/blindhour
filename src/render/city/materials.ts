@@ -300,8 +300,10 @@ export function skylineMaterial(): MeshBasicNodeMaterial {
     const sunSide = max(dot(n, U.sunDir), 0);
     const ambient = mix(U.horizon, U.zenith, 0.5).mul(mix(0.9, 0.35, U.night));
     const lit = vTint.mul(ambient.add(U.sunColor.mul(sunSide).mul(mix(0.85, 0.25, U.night))));
-    const sheen = skyColor(reflect(normalize(p.sub(cameraPosition)), n))
-      .mul(glass.mul(0.5).add(0.06))
+    // seen from a hilltop the mirrored ray points down, where there is no sky to show
+    const away = reflect(normalize(p.sub(cameraPosition)), n);
+    const sheen = skyColor(vec3(away.x, abs(away.y), away.z))
+      .mul(glass.mul(0.3).add(0.04))
       .mul(wall);
     const street = vec3(1, 0.5, 0.16)
       .mul(smoothstep(26, 0, v))

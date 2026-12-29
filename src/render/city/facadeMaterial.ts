@@ -249,7 +249,7 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
 
     // glass: dark body, sky and city mirrored in it
     const R = reflect(V, n);
-    const sky = skyColor(R);
+    const sky = skyColor(vec3(R.x, abs(R.y), R.z));
     // the block across the street, mirrored low down, with a few of its lights
     const az = atan(R.x, R.z).mul(9);
     const skyline = smoothstep(
