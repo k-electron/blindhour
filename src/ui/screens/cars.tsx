@@ -372,13 +372,7 @@ export function Garage({ banked }: { banked: number }) {
                   options={list(LIVERIES)}
                   onChange={(livery) => set({ livery })}
                 />
-                <Swatches
-                  label="Design color"
-                  colors={PAINTS}
-                  names={PAINT_NAMES}
-                  value={look.accent}
-                  field="accent"
-                />
+                <Swatches label="Design color" colors={PAINTS} names={PAINT_NAMES} value={look.accent} field="accent" />
               </>
             )}
             {tab === 'wheels' && (
