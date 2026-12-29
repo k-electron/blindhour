@@ -553,7 +553,19 @@ export function buildRoads(r: Rng): RoadDef[] {
   ]);
   street('Shingle Street', 'street', STREET, [-2030, 1880], [-2060, 2300], 20);
   street('Netmender Road', 'street', STREET, [-1540, 1980], [-1510, 2330], 10);
-  street('Barnacle Street', 'street', STREET, [-2540, 2120], [-1500, 2140], 18);
+  add(
+    'Barnacle Street',
+    'street',
+    STREET,
+    [
+      [-2548, 2043],
+      [-2465, 2054],
+      [-2350, 2129],
+      [-1950, 2140],
+      [-1500, 2140],
+    ],
+    { r: 90 },
+  );
 
   // ---- Widow's Ridge ----
   add(

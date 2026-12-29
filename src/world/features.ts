@@ -37,7 +37,7 @@ export interface FeatureInput {
 }
 
 /** Per-district building budgets, so a dense quarter never starves the others. */
-const QUOTA: Record<DistrictId, number> = { crown: 2700, lantern: 1350, sump: 1300, saltway: 1500, ridge: 120 };
+const QUOTA: Record<DistrictId, number> = { crown: 2700, lantern: 1300, sump: 1400, saltway: 1500, ridge: 100 };
 const MAX_PROPS = 25000;
 const SIDEWALK = 2.6;
 
@@ -253,6 +253,30 @@ export function buildFeatures(input: FeatureInput): Features {
   }
 
   // ---- placement helpers ----
+  const fences = new Buckets();
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    const half = Math.hypot(w.bx - w.ax, w.bz - w.az) / 2;
+    fences.add(i, (w.ax + w.bx) / 2, (w.az + w.bz) / 2, half + 1.5);
+  }
+  /** Can a car roll in a straight line from a to b at height `y` without meeting a rail or a building? */
+  const driveable = (ax: number, az: number, bx: number, bz: number, y: number): boolean => {
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az)) || 1;
+    for (let k = 0; k <= steps; k++) {
+      const x = ax + ((bx - ax) * k) / steps;
+      const z = az + ((bz - az) * k) / steps;
+      const railed = fences.some(x, z, 2, (id) => {
+        const w = walls[id];
+        if (w.yMin > y + 0.6 || w.yMax < y + 0.6) return false;
+        const dx = w.bx - w.ax;
+        const dz = w.bz - w.az;
+        const t = Math.max(0, Math.min(1, ((x - w.ax) * dx + (z - w.az) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(x - w.ax - dx * t, z - w.az - dz * t) < 1.2;
+      });
+      if (railed || builtGrid.some(x, z, 3, (id) => footprintDistance(buildings[id], x, z) < 1.4)) return false;
+    }
+    return true;
+  };
   const addPoi = (kind: Poi['kind'], id: string, name: string, x: number, z: number, rot: number, y?: number) => {
     pois.push({ id, kind, name, x, y: y ?? terrain.height(x, z), z, rot, district: districtAt(x, z) });
   };
@@ -368,6 +392,7 @@ export function buildFeatures(input: FeatureInput): Features {
           if (y < 1.8 || Math.abs(y - e.pts[i * 3 + 1]) > 0.8) continue;
           if (roads.clearance(x, z) < Math.min(out, need) - 0.6 || isReserved(x, z, need)) continue;
           if (builtGrid.some(x, z, need, (id) => footprintDistance(buildings[id], x, z) < need)) continue;
+          if (!driveable(e.pts[i * 3], e.pts[i * 3 + 2], x, z, y)) continue;
           return {
             x,
             z,
@@ -454,17 +479,43 @@ export function buildFeatures(input: FeatureInput): Features {
 
   // ---- the Sump: container yards you can thread, and a tank farm ----
   const r = rng(seed ^ 0xb01d);
+  // Big sheds along the landward side of the docks, placed first so the quarter reads as a port.
+  for (const x0 of [-60, 380, 800, 1300, 1800]) {
+    for (const [dx, z] of [
+      [120, 1945],
+      [320, 1950],
+      [130, 2020],
+      [330, 2018],
+    ]) {
+      const w = range(r, 62, 120);
+      tryBuild(
+        {
+          x: x0 + dx + range(r, -12, 12),
+          z,
+          hx: range(r, 17, 23),
+          hz: w / 2,
+          rot: Math.PI / 2,
+          h: range(r, 9, 15),
+          style: 'warehouse',
+        },
+        4,
+        5,
+      );
+    }
+  }
   const yards: Array<[number, number, number, number]> = [
     [-40, 2100, 360, 2215],
     [820, 2100, 1280, 2215],
     [1320, 2250, 1780, 2372],
     [400, 2250, 780, 2372],
+    [1320, 2100, 1780, 2215],
+    [1830, 2250, 2230, 2372],
     [1830, 1900, 2230, 2060],
   ];
   for (const [x0, z0, x1, z1] of yards) {
     let col = 0;
-    const cap = built.sump + 130;
-    for (let x = x0 + 9; x < x1 - 6; x += col % 2 ? 2.7 : 13, col++) {
+    const cap = built.sump + 105;
+    for (let x = x0 + 9; x < x1 - 6; x += col % 2 ? 2.7 : 34, col++) {
       let k = 0;
       for (let z = z0 + 10; z < z1 - 6; z += k % 3 === 2 ? 23 : 12.6, k++) {
         // Containers must not eat the district's whole building budget.
@@ -658,6 +709,69 @@ export function buildFeatures(input: FeatureInput): Features {
   infill(-2600, -950, -1150, 700, 32, 90, 0.7);
   infill(-2600, 1450, -1150, 2350, 32, 90, 0.7);
 
+  // ---- billboards to smash (before street furniture, which then keeps clear) ----
+  const ads = [
+    'Lumen Sees You',
+    'Noor & Daughter Repairs',
+    'Kettle Noodles',
+    'Halcyon Sleep Co',
+    'Argent Trust',
+    'Tug & Tackle',
+    'Moth Cola',
+    'Warden Keeps Watch',
+    'Redline Coffee',
+    'Saltway Surf Club',
+    'Ballast Freight',
+    'Vesper Gin',
+    'Pinball Palace',
+    'Ridge Radio 88',
+    'Curfew Lager',
+    'Ivory Dental',
+    'Firefly Cabs',
+    'Breakwater Bank',
+    'Tallow Candles',
+    'Metronome Tyres',
+    'Night Market Fridays',
+    'Civic Pride Day',
+    'Driftwood Motel',
+    'Sable Security',
+    'Blindside Insurance',
+  ];
+  const adSpots: Array<[number, number]> = [
+    [-200, -300],
+    [300, 150],
+    [-560, 420],
+    [620, -200],
+    [40, -640],
+    [1100, -700],
+    [1500, -1200],
+    [1800, -900],
+    [2100, -280],
+    [1900, 620],
+    [2400, 1500],
+    [1500, 2080],
+    [350, 2390],
+    [-200, 1560],
+    [-800, 990],
+    [-1600, 1700],
+    [-2200, 2250],
+    [-2100, -30],
+    [-2450, -560],
+    [-1600, -800],
+    [-700, -1440],
+    [1900, -1700],
+    [-1150, -1730],
+    [200, -2150],
+    [-300, -1100],
+  ];
+  for (let i = 0; i < adSpots.length; i++) {
+    const p = roadside(adSpots[i][0], adSpots[i][1], 3.4, 2.2);
+    if (!p) continue;
+    addPoi('billboard', `billboard-${i + 1}`, ads[i], p.x, p.z, p.face);
+    addProp('billboard', p.x, p.z, p.face, 1.2, true);
+    reserve(p.x, p.z, 3);
+  }
+
   // ---- props ----
   const furnish = (e: RoadEdge) => {
     if (e.tunnel || e.name.startsWith('Undercroft')) return;
@@ -819,68 +933,6 @@ export function buildFeatures(input: FeatureInput): Features {
     if (h) addPoi('jump', `jump-${i + 1}`, jumpNames[i % jumpNames.length], h.x, h.z, h.heading, h.y);
   }
 
-  const ads = [
-    'Lumen Sees You',
-    'Noor & Daughter Repairs',
-    'Kettle Noodles',
-    'Halcyon Sleep Co',
-    'Argent Trust',
-    'Tug & Tackle',
-    'Moth Cola',
-    'Warden Keeps Watch',
-    'Redline Coffee',
-    'Saltway Surf Club',
-    'Ballast Freight',
-    'Vesper Gin',
-    'Pinball Palace',
-    'Ridge Radio 88',
-    'Curfew Lager',
-    'Ivory Dental',
-    'Firefly Cabs',
-    'Breakwater Bank',
-    'Tallow Candles',
-    'Metronome Tyres',
-    'Night Market Fridays',
-    'Civic Pride Day',
-    'Driftwood Motel',
-    'Sable Security',
-    'Blindside Insurance',
-  ];
-  const adSpots: Array<[number, number]> = [
-    [-200, -300],
-    [300, 150],
-    [-560, 420],
-    [620, -200],
-    [40, -640],
-    [1100, -700],
-    [1500, -1200],
-    [1800, -900],
-    [2100, -280],
-    [1900, 620],
-    [2400, 1500],
-    [1500, 2080],
-    [350, 2390],
-    [-200, 1560],
-    [-800, 990],
-    [-1600, 1700],
-    [-2200, 2250],
-    [-2100, -30],
-    [-2450, -560],
-    [-1600, -800],
-    [-700, -1440],
-    [1900, -1700],
-    [-1150, -1730],
-    [200, -2150],
-    [-300, -1100],
-  ];
-  for (let i = 0; i < adSpots.length; i++) {
-    const p = roadside(adSpots[i][0], adSpots[i][1], 3.4, 2.2);
-    if (!p) continue;
-    addPoi('billboard', `billboard-${i + 1}`, ads[i], p.x, p.z, p.face);
-    addProp('billboard', p.x, p.z, p.face, 1.2, true);
-    reserve(p.x, p.z, 3);
-  }
-
   /** Wick's tapes: tucked into places worth finding, always reachable by car. */
   const tapes: Array<[string, number, number]> = [
     ['Under the Ash Tree', -90, -90],
@@ -893,7 +945,7 @@ export function buildFeatures(input: FeatureInput): Features {
     ['Mint Road Wall', 1780, -1300],
     ['Tank Farm', 2280, 1700],
     ['Between the Stacks', 1050, 2160],
-    ['Quay End', 2330, 2440],
+    ['Quay End', 2265, 2440],
     ['Boatshed Ramp', -40, 2440],
     ['Cannery Back Lot', 1500, 920],
     ['Ledger Loading Bay', 2180, 340],
@@ -930,6 +982,8 @@ export function buildFeatures(input: FeatureInput): Features {
       if (builtGrid.some(px, pz, 4, (id) => footprintDistance(buildings[id], px, pz) < 3.5)) continue;
       if (solidGrid.some(px, pz, 4, (id) => Math.hypot(props[id].x - px, props[id].z - pz) < props[id].radius + 2.5))
         continue;
+      const from = roads.nearestRoad(px, pz, h, 140, hit);
+      if (!from || Math.abs(from.y - h) > 6 || !driveable(from.x, from.z, px, pz, h)) continue;
       break;
     }
     addPoi('shard', `shard-${i + 1}`, `Wick's Tape: ${name}`, px, pz, 0);

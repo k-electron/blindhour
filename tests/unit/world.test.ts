@@ -117,10 +117,24 @@ describe('road network', () => {
     expect(bad.slice(0, 5)).toEqual([]);
   });
 
-  it('puts a reachable garage in every district', () => {
-    const garages = w.pois.filter((p) => p.kind === 'garage');
-    expect(new Set(garages.map((g) => g.district)).size).toBe(5);
-    for (const g of garages) expect(w.nearestRoad(g.x, g.z, g.y, 30, road)).not.toBeNull();
+  it('lets the player drive to every garage, shop, collectible and breaker', () => {
+    expect(new Set(w.pois.filter((p) => p.kind === 'garage').map((g) => g.district)).size).toBe(5);
+    const offRoad = w.pois.filter((p) => ['garage', 'hideout', 'shop', 'billboard', 'shard'].includes(p.kind));
+    const blocked: string[] = [];
+    for (const p of [...offRoad, ...w.breakers]) {
+      const r = w.nearestRoad(p.x, p.z, p.y, 150, road);
+      if (!r) {
+        blocked.push(`no road near ${p.x},${p.z}`);
+        continue;
+      }
+      // Straight from the road to the spot, no rail, sea wall or building may stand in the way.
+      for (let t = 0; t <= 1; t += 0.05) {
+        w.walls(r.x + (p.x - r.x) * t, r.z + (p.z - r.z) * t, 0.9, (wall) => {
+          if (wall.yMin < p.y + 0.5 && wall.yMax > p.y + 0.5) blocked.push(`${p.id} behind ${wall.kind}`);
+        });
+      }
+    }
+    expect([...new Set(blocked)].slice(0, 8)).toEqual([]);
   });
 });
 
