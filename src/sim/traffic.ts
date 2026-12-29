@@ -321,7 +321,9 @@ export function createTraffic(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDe
     if (!u || !findSpawn(ctx, rMin, rMax, rearMin, skip, spawn)) return false;
     let def = pick(ctx.rng, defs);
     const cls = (ctx.world.edges[spawn.edge] as RoadEdge).cls;
-    if (trucks(def) && (cls === 'alley' || cls === 'mountain')) def = pick(ctx.rng, defs);
+    // Heavy vehicles are the exception, and keep off the narrow and twisty roads.
+    if (trucks(def) && (ctx.rng() < 0.65 || cls === 'alley' || cls === 'mountain'))
+      def = defs.find((d) => d.id === (ctx.rng() < 0.5 ? 'sedan' : 'hatch')) ?? def;
     u.agent.model = def.id;
     u.agent.name = def.model;
     u.agent.paint = def.id === 'taxi' || def.id === 'bus' ? def.look.paint : pick(ctx.rng, PAINTS);
@@ -352,7 +354,7 @@ export function createTraffic(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDe
       const d2 = dx * dx + dz * dz;
       const behind = dx * fx + dz * fz < 0;
       const gone = d2 > 340 * 340 || (behind && d2 > 200 * 200);
-      const wreck = u.mode !== 'lane' && u.still > 4 && d2 > 90 * 90;
+      const wreck = u.mode !== 'lane' && u.still > 4 && (d2 > 90 * 90 || (behind && d2 > 35 * 35));
       const jammed = u.mode === 'lane' && u.lane.stopped > 9 && d2 > 90 * 90;
       if (gone || wreck || jammed || (live >= want && d2 > 150 * 150)) remove(u);
       else live++;

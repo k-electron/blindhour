@@ -103,7 +103,11 @@ export function analyse(route: Route): RouteInfo {
   for (let i = 0; i < n; i++) {
     // Wide on the way in, tight at the apex: inside of the turn now, minus the turn that is coming.
     const want = -at(smooth, i) * 22 + at(smooth, i + 6) * 12;
-    line[i] = clamp(want, -1, 1) * Math.max(0, (route.width[i] as number) / 2 - 2.2);
+    // Junction corners have a building on the inside: stay near the middle of those.
+    let sharp = 0;
+    for (let k = -2; k <= 3; k++) sharp = Math.max(sharp, Math.abs(at(curve, i + k)));
+    const room = 1 - 0.85 * clamp((sharp - 0.04) / 0.08, 0, 1);
+    line[i] = clamp(want, -1, 1) * Math.max(0, (route.width[i] as number) / 2 - 2.2) * room;
   }
   return { route, n, curve, line };
 }

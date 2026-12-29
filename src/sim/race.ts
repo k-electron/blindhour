@@ -565,7 +565,8 @@ export function createRace(
     if (i.a !== pid && i.b !== pid) return;
     if (i.kind === 'prop') return;
     const over = i.force - (i.kind === 'land' ? 6 : 2.5);
-    if (over > 0) health = Math.max(0, health - over * 1.6);
+    // No single knock costs more than a third of the load.
+    if (over > 0) health = Math.max(0, health - Math.min(34, over * 1.2));
   }
 
   return {

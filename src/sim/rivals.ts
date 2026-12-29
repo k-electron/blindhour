@@ -49,6 +49,8 @@ export interface Rival {
   markS: number;
   markT: number;
   jam: number;
+  /** Recoveries in a row without progress: each one drops the car further along. */
+  streak: number;
   ghost: GhostTrack | null;
   ghostI: number;
   ghostScale: number;
@@ -75,6 +77,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     markS: 0,
     markT: 0,
     jam: 0,
+    streak: 0,
     ghost: null,
     ghostI: 0,
     ghostScale: 1,
@@ -120,6 +123,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     r.markS = proj.s;
     r.markT = 0;
     r.jam = 0;
+    r.streak = 0;
     r.ghost = null;
     r.ghostI = 0;
     r.done = false;
@@ -169,6 +173,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     let nearest = Number.POSITIVE_INFINITY;
     let at = 0;
     let need = 0;
+    let elbow = 0;
     const agents = ctx.state.agents;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
@@ -176,18 +181,24 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
       const dx = a.car.x - car.x;
       const dz = a.car.z - car.z;
       const f = dx * fx + dz * fz;
-      if (f < -1 || f > 90 || f >= nearest || Math.abs(a.car.y - car.y) > 3) continue;
-      const closing = car.speed - (a.car.vx * fx + a.car.vz * fz);
-      if (closing < 0.5 || f > 8 + closing * 1.5) continue;
+      if (f < -4.5 || f > 90 || Math.abs(a.car.y - car.y) > 3) continue;
       const side = -dx * fz + dz * fx;
       const width = car.spec.hx + a.car.spec.hx + 0.7;
+      if (f < 4.5) {
+        // Alongside: give each other room instead of grinding doors.
+        if (Math.abs(side) < width + 0.3) elbow = side > 0 ? -1.2 : 1.2;
+        continue;
+      }
+      if (f >= nearest) continue;
+      const closing = car.speed - (a.car.vx * fx + a.car.vz * fz);
+      if (closing < 0.5 || f > 8 + closing * 1.5) continue;
       if (Math.abs(side) > width + 0.3) continue;
       nearest = f;
       at = r.lane + side;
       need = width + 0.3;
     }
     if (nearest === Number.POSITIVE_INFINITY) {
-      r.avoidGoal = 0;
+      r.avoidGoal = elbow;
       return;
     }
     let pass = at > 0 ? at - need : at + need;
@@ -198,7 +209,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
   function reset(r: Rival): void {
     const route = (info as RouteInfo).route;
     const car = r.u.agent.car;
-    sampleRoute(route, r.s + 3, pose);
+    sampleRoute(route, r.s + 3 + 14 * r.streak++, pose);
     const { damage, nitro } = car;
     placeCar(r.u.agent, car.spec, pose.x, pose.y, pose.z, pose.h, 10);
     car.damage = damage;
@@ -243,7 +254,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     }
     r.mistake = Math.max(0, r.mistake - dt);
 
-    const i = sampleRoute(route, r.s + 7 + v * 0.42, pose);
+    const i = sampleRoute(route, r.s + 6 + v * 0.45, pose);
     const half = Math.max(0, (route.width[i] as number) / 2 - car.spec.hx - 0.4);
     // Keep a touch right of centre so oncoming traffic is not the default.
     r.offLine = straight ? r.lane - r.avoid : (run.line[i] as number) + Math.min(1.6, half * 0.3);
@@ -293,7 +304,10 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
         const behind = (car.x - p.x) * Math.sin(p.heading) + (car.z - p.z) * Math.cos(p.heading) < -10;
         // Prefer to recover where nobody is looking, but never stay wedged for long.
         if (d2 > 90 * 90 || behind || r.jam >= 8) reset(r);
-      } else r.jam = 0;
+      } else {
+        r.jam = 0;
+        if (gained > 40) r.streak = 0;
+      }
       r.markS = r.s;
       r.markT = 0;
     }

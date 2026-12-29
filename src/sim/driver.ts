@@ -71,7 +71,7 @@ export interface Unstick {
 export const newUnstick = (): Unstick => ({ slow: 0, reverse: 0, total: 0 });
 
 export function unstick(car: CarState, out: CarInput, u: Unstick, wantSpeed: number, dt: number): void {
-  if (wantSpeed > 4 && Math.abs(car.speed) < 2) {
+  if (u.reverse <= 0 && wantSpeed > 4 && Math.abs(car.speed) < 2) {
     u.slow += dt;
     u.total += dt;
   } else if (Math.abs(car.speed) > 6) {
@@ -79,7 +79,8 @@ export function unstick(car: CarState, out: CarInput, u: Unstick, wantSpeed: num
     u.total = 0;
   }
   if (u.slow > 1.2) {
-    u.slow = 0;
+    // Negative: after backing off, leave time to stop and pull away again before judging.
+    u.slow = -1.8;
     u.reverse = 1.3;
   }
   if (u.reverse > 0) {

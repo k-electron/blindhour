@@ -278,8 +278,10 @@ export function createSim(world: World, opts: SimOptions): Sim {
       // Two cars on rails brushing at a junction is not a crash.
       if (ua?.mode === 'lane' && ub?.mode === 'lane') continue;
       if (i.kind === 'car') {
-        if (ua) jolt(ua);
-        if (ub) jolt(ub);
+        // Civilians nudging each other stay on their lanes, or one shunt would cascade into a pile-up.
+        const civil = ua?.agent.kind === 'traffic' && ub?.agent.kind === 'traffic' && i.force < 6;
+        if (ua && !civil) jolt(ua);
+        if (ub && !civil) jolt(ub);
         if (i.force > 3) {
           const a = state.agents[i.a];
           const b = state.agents[i.b];

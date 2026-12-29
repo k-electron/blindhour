@@ -109,6 +109,8 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
 
   const st = {
     lostFor: 0,
+    /** A unit has actually laid eyes on the player during this pursuit. */
+    contact: false,
     spawnIn: 0,
     blockIn: 20,
     spikeIn: 30,
@@ -222,6 +224,21 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     st.level = l;
   }
 
+  /** Two units already on the player's tail: for chases that begin with no patrol in sight. */
+  function ambush(heat: number): void {
+    const p = player();
+    for (let k = 0; k < (heat >= 2 ? 2 : 1); k++) {
+      const c = cops.find((q) => q.task === 'out' && q.u.mode === 'off');
+      if (!c) return;
+      const back = 34 + k * 16;
+      if (!ctx.world.nearestRoad(p.x - Math.sin(p.heading) * back, p.z - Math.cos(p.heading) * back, p.y, 12, hit))
+        continue;
+      const def = outfit(c, heat >= 3 && k === 1 ? 'swat' : 'cop');
+      placeCar(c.u.agent, def.spec, hit.x, hit.y, hit.z, p.heading, Math.max(0, p.speed * 0.8));
+      startChase(c);
+    }
+  }
+
   function start(reason: string, heat: number): void {
     const s = pursuit();
     const fresh = !active();
@@ -233,6 +250,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
       s.bounty = 0;
       st.level = 0;
       st.lostFor = 0;
+      st.contact = false;
       st.spawnIn = 0.2;
       st.blockIn = 14;
       st.spikeIn = 24;
@@ -251,6 +269,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
         if (c.task === 'patrol' && dist2(c.u.agent.car.x, c.u.agent.car.z, player().x, player().z) < 180 * 180)
           startChase(c);
       }
+      if (!cops.some((c) => c.task === 'chase')) ambush(s.heat);
     }
     setLevel();
   }
@@ -855,6 +874,11 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
     s.units = chasing + blocking;
     if (tick % 90 === 0) assignTactics();
 
+    // An outlaw run is a brawl: the units never lose track.
+    const relentless = ctx.state.run?.phase === 'live' && ctx.state.run.def.type === 'outlaw';
+    if (seen) st.contact = true;
+    if (relentless) seen = true;
+
     if (s.phase === 'chase') {
       if (seen) {
         st.lostFor = 0;
@@ -862,7 +886,7 @@ export function createPolice(ctx: Ctx, lanes: Lanes, units: Unit[], defs: CarDef
         s.lastSeen.z = p.z;
         s.heat = Math.min(5, s.heat + dt * 0.006);
         s.bounty += dt * 90 * s.heat;
-      } else {
+      } else if (st.contact || s.time > 25) {
         st.lostFor += dt;
         if (st.lostFor > 2.5) {
           s.phase = 'search';
