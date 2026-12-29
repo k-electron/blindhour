@@ -196,6 +196,21 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     if (e.tunnel) net.edge(e.id, roadGeo(), furnitureGeo(), (x) => field.add(x));
   }
 
+  const bore = U.hole.value.set(1e9, 1e9, -1e9, -1e9);
+  for (const e of world.edges) {
+    if (!e.tunnel) continue;
+    for (let i = 0; i < e.pts.length; i += 3) {
+      if (e.pts[i + 1] > 1) continue;
+      const r = e.width / 2 + 2;
+      bore.set(
+        Math.min(bore.x, e.pts[i] - r),
+        Math.min(bore.y, e.pts[i + 2] - r),
+        Math.max(bore.z, e.pts[i] + r),
+        Math.max(bore.w, e.pts[i + 2] + r),
+      );
+    }
+  }
+
   const breakers = new Breakers(world, mats.furniture, shadows());
   for (const e of breakers.emitters) field.add(e);
   haloList.push(...breakers.halos);

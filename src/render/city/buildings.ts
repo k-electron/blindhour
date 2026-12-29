@@ -165,7 +165,7 @@ export function planBuilding(world: World, index: number, atlas: Atlases, hasBoa
     for (let i = 0; i < n; i++) {
       const [x, z] = at(((i + 0.5) / n) * half * 2 - half, 1.2);
       const hex = pick(r, [0xffc27a, 0xffd9a8, 0xbfe4ff, 0xff7ab0, 0x7dffd0]);
-      addLight(x, b.y + 2, z, hex, 8.5, 0.32, 1.7, 0.85);
+      addLight(x, b.y + 2, z, hex, 8.5, 0.24, 1.7, 0.85);
     }
   }
   if (storefront && !hasBoard && b.h > 6.5 && r() < density) {
@@ -177,7 +177,7 @@ export function planBuilding(world: World, index: number, atlas: Atlases, hasBoa
     const [x, z] = at(along, 0.18);
     plan.signs.push({ sign, x, y, z, nx, nz, w, h, blade: false, flicker: r() });
     const [lx, lz] = at(along, 1);
-    addLight(lx, y, lz, sign.color, 11, 0.42, w * 0.22, 3.2);
+    addLight(lx, y, lz, sign.color, 10, 0.16, w * 0.22, 3.2);
   }
   if (storefront && b.h > 11 && r() < density * 0.75) {
     const sign = pick(r, atlas.tall);
@@ -187,7 +187,7 @@ export function planBuilding(world: World, index: number, atlas: Atlases, hasBoa
     const y = b.y + 4.9 + h / 2;
     const [x, z] = at(along, 0.25 + w / 2);
     plan.signs.push({ sign, x, y, z, nx: tx, nz: tz, w, h, blade: true, flicker: r() });
-    addLight(x, y, z, sign.color, 9, 0.35, 0.5, 3.4);
+    addLight(x, y, z, sign.color, 8, 0.15, 0.5, 3.4);
   }
   if (b.h > 8 && b.h < 34 && half > 6 && r() < (b.district === 'crown' ? 0.22 : 0.14) && b.style !== 'house') {
     const sign = pick(r, atlas.ads);

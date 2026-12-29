@@ -163,8 +163,9 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
     // --- water ------------------------------------------------------------
     const gutter = smoothstep(hw.sub(1.8), hw.sub(0.2), abs(lat)).mul(isLane);
     const pool = broad.z
-      .mul(0.62)
-      .add(mid.w.mul(0.38))
+      .mul(0.6)
+      .add(mid.w.mul(0.34))
+      .add(fine.w.sub(0.5).mul(0.09))
       .add(gutter.mul(0.17))
       .add(rut.mul(0.05))
       .add(patch.mul(0.04))
@@ -215,8 +216,8 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
 
     // --- light ------------------------------------------------------------
     const irr = lightAt(s, p.xz);
-    const glow = albedo.mul(irr).mul(7.5).toVar();
-    glow.addAssign(paintCol.mul(paint).mul(irr).mul(0.9));
+    const glow = albedo.mul(irr).mul(5).toVar();
+    glow.addAssign(paintCol.mul(paint).mul(irr).mul(0.35));
     glow.addAssign(irr.mul(U.wet).mul(0.018)); // sheen of the wet film itself
     // reflective studs down the centre of fast roads
     const stud = band(lat, 0.07, wx)

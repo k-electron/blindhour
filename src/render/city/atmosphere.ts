@@ -69,7 +69,7 @@ const BASE: Record<TimeOfDay, Preset> = {
     azimuth: 150,
     elevation: 34,
     sun: 0x8ea8ff,
-    sunPower: 0.55,
+    sunPower: 1.1,
     halo: 0.12,
     moon: 1,
     stars: 1,
@@ -78,9 +78,9 @@ const BASE: Record<TimeOfDay, Preset> = {
     fog: 0x171233,
     fogSun: 0x222550,
     density: 0.00135,
-    hemiSky: 0x3a4a8c,
+    hemiSky: 0x4a5cb0,
     hemiGround: 0x3a2216,
-    hemi: 0.75,
+    hemi: 1.5,
     night: 1,
     wet: 0.55,
     rain: 0,
@@ -360,7 +360,7 @@ export class Atmosphere {
           const f = h - Math.floor(h);
           if (f > 0.72) {
             const col = spots[Math.floor(f * 97) % spots.length];
-            const k = night * (f - 0.72) * 9;
+            const k = night * (f - 0.72) * 2.5;
             r += col[0] * k;
             gg += col[1] * k;
             b += col[2] * k;

@@ -111,7 +111,8 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
     const raw = floor(st.x.add(0.5));
     const shopfronts = step(19.5, raw);
     const style = raw.sub(shopfronts.mul(20));
-    const seed = st.y;
+    // whole numbers: a hash of an interpolated fraction turns into per-pixel noise
+    const seed = floor(st.y.mul(89).add(0.5));
     const cw = st.z;
     const ch = st.w;
 
@@ -199,13 +200,13 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
     const far = smoothstep(0.22, 0.65, max(fwu, fwv));
     const area = win.x.mul(win.y).mul(4);
 
-    const h = hash21(id.add(vec2(seed.mul(131), seed.mul(57))));
-    const floorBias = hash21(vec2(id.y, seed.mul(91)))
+    const h = hash21(id.add(vec2(seed.mul(3), seed.mul(7))));
+    const floorBias = hash21(vec2(id.y, seed.add(41)))
       .mul(1.5)
       .add(0.25);
     const litShare = U.lit.mul(floorBias).mul(mix(float(1), float(0.8), isGlass));
     const isLit = step(h, litShare);
-    const hb = hash21(id.add(vec2(seed.mul(11), 3.7)));
+    const hb = hash21(id.add(vec2(seed.mul(5).add(17), 3.7)));
     const cool = mix(float(0.25), float(0.8), isGlass.add(isPark).min(1));
     const tint = lampTint(hb, cool).toVar();
     const power = mix(0.3, 1.25, fract(h.mul(17.3)));
@@ -272,7 +273,13 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
       .mul(0.85)
       .add(mix(0.1, 0.3, isGlass));
     const glassArea = mix(pane, area.mul(valid), far);
-    const paneTone = mix(0.82, 1.15, hash21(id.add(seed)).mul(float(1).sub(far)).add(far.mul(0.5)));
+    const paneTone = mix(
+      0.82,
+      1.15,
+      hash21(id.add(seed.mul(2)))
+        .mul(float(1).sub(far))
+        .add(far.mul(0.5)),
+    );
     const reflection = mirrored
       .mul(fres)
       .mul(glassArea)
@@ -310,7 +317,7 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
       const bay = floor(bu);
       const bf = fract(bu).sub(0.5);
       const bw = W.div(bays);
-      const sh = hash22(vec2(bay, seed.mul(211)));
+      const sh = hash22(vec2(bay.add(seed.mul(3)), seed.add(5)));
       const fu = fwidth(bu);
       const fv = fwidth(v);
       const glassR = band(bf, float(0.5).sub(float(0.22).div(bw)), fu).mul(band(v.sub(1.75), 1.4, fv));
@@ -379,10 +386,10 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
     const wall = float(1).sub(isRoof.add(isTiles).min(1));
     const ao = mix(float(1), smoothstep(-1.5, 3.5, v).mul(0.45).add(0.55), wall);
     albedo.mulAssign(ao);
-    const irr = lightAt(s, p.xz.add(n.xz.mul(1.6))).mul(
-      mix(float(0.15), pow(float(2), max(v.sub(1.5), 0).div(-3.4)), wall),
+    const irr = lightAt(s, p.xz.add(n.xz.mul(2))).mul(
+      mix(float(0.1), pow(float(2), max(v.sub(1.2), 0).div(-2.2)), wall),
     );
-    emissive.addAssign(albedo.add(0.012).mul(irr).mul(5.5));
+    emissive.addAssign(albedo.add(0.004).mul(irr).mul(1.8));
     // red aircraft lamps are handled by the halo layer
     glowOut.assign(emissive);
     return albedo;

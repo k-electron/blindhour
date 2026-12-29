@@ -658,10 +658,10 @@ export class Props {
       const z = p.z + fz * hz * s;
       const y = p.y + hy * s;
       if (d === 'lantern') {
-        light(x, y, z, c, 3.4, 12, 0.6, 0.45);
+        light(x, y, z, c, 3.4, 11, 0.28, 0.45);
         halo(x, y, z, 1.5, c, 1.5, MODE.lamp);
       } else {
-        light(x, y, z, c, 5, 19, 0.62, 0.5);
+        light(x, y, z, c, 5, 18, 0.24, 0.5);
         halo(x, y - 0.15, z, 1.9, c, 1.6, MODE.lamp);
       }
     } else if (p.kind === 'signal') {
@@ -672,7 +672,7 @@ export class Props {
     } else if (p.kind === 'neon') {
       const cell = neon[p.seed % 16];
       const col = new Color(cell.color);
-      light(p.x + fx * 0.8, p.y, p.z + fz * 0.8, [col.r, col.g, col.b], 3.4, 11, 0.45, 1.1 * s);
+      light(p.x + fx * 0.8, p.y, p.z + fz * 0.8, [col.r, col.g, col.b], 3.4, 10, 0.16, 1.1 * s);
     } else if (p.kind === 'billboard') {
       light(p.x + fx * 2.5, p.y + 5, p.z + fz * 2.5, [0.75, 0.85, 1], 0.8, 9, 0.35, 2.4);
     } else if (p.kind === 'busstop') {

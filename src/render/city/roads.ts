@@ -330,11 +330,16 @@ export class RoadNet {
       const p = this.at(e, s);
       const rot = Math.atan2(p.tx, p.tz);
       for (const k of [-1, 1]) {
+        // ribs and a lit guide band give the walls rhythm at speed
+        const wx = p.x - p.tz * (half - 0.09) * k;
+        const wz = p.z + p.tx * (half - 0.09) * k;
+        box(g, wx, p.y, wz, 0.08, H - 0.2, 0.3, rot, low);
+        box(g, wx, p.y + 1.15, wz, 0.05, 0.14, 2.6, rot, paint(0.3, 0.12, 0.02, 0.7, MODE.always, 1, 0.45, 0.08));
         const l = (half - 0.7) * k;
         const x = p.x - p.tz * l;
         const z = p.z + p.tx * l;
         box(g, x, p.y + H - 0.16, z, 0.14, 0.12, 2, rot, tube, true);
-        emit({ x, y: p.y + H - 0.2, z, r: 2.6, g: 1.6, b: 0.7, pool: 11, k: 0.55, width: 0.3, off: false });
+        emit({ x, y: p.y + H - 0.2, z, r: 2.6, g: 1.6, b: 0.7, pool: 8, k: 0.16, width: 0.3, off: false });
       }
     }
     // portals where the bore meets open air

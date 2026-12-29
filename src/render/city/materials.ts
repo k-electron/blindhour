@@ -82,7 +82,7 @@ export function furnitureMaterial(s: Shared, double = false): MeshLambertNodeMat
   const day = step(abs(mode.sub(MODE.day)), 0.25);
   const own = glow.xyz.mul(max(glow.w, 0)).mul(mix(power, float(1).sub(U.night), day));
   const irr = lightAt(s, positionWorld.xz).mul(pow(float(2), max(positionWorld.y.sub(cameraPosition.y), 0).mul(-0.2)));
-  m.emissiveNode = own.add(base.add(0.008).mul(irr).mul(4.5));
+  m.emissiveNode = own.add(base.add(0.004).mul(irr).mul(2.4));
   return m;
 }
 
@@ -131,7 +131,7 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
     glowOut.assign(
       albedo
         .mul(irr)
-        .mul(5.5)
+        .mul(3.5)
         .add(sky.mul(sheen).mul(pow(float(1).add(view.y), 4).mul(0.8))),
     );
     return albedo;
@@ -149,6 +149,9 @@ export function seaMaterial(s: Shared): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
     const p = positionWorld;
+    // no water inside the bore that runs below sea level
+    const h = U.hole;
+    step(h.x, p.x).mul(step(p.x, h.z)).mul(step(h.y, p.z)).mul(step(p.z, h.w)).greaterThan(0.5).discard();
     const t = U.time;
     const view = p.sub(cameraPosition);
     const dist = length(view);
@@ -203,7 +206,7 @@ export function skyMaterial(s: Shared): MeshBasicNodeMaterial {
     const id = floor(sp);
     const rnd = hash22(id);
     const star = smoothstep(0.34, 0.06, length(fract(sp).sub(rnd.mul(0.6).add(0.2))))
-      .mul(step(0.945, hash21(id.add(7.3))))
+      .mul(step(0.975, hash21(id.add(7.3))))
       .mul(
         sin(U.time.mul(rnd.x.mul(3).add(1)).add(rnd.y.mul(30)))
           .mul(0.3)
@@ -264,14 +267,15 @@ export function skylineMaterial(): MeshBasicNodeMaterial {
     const f = fract(g).sub(0.5);
     const pane = band(f.x, 0.32, fw.x).mul(band(f.y, 0.3, fw.y));
     const far = smoothstep(0.25, 0.7, max(fw.x, fw.y));
-    const floorBias = hash21(vec2(id.y, vInfo.y.mul(91)))
+    const sd = floor(vInfo.y.mul(89).add(0.5));
+    const floorBias = hash21(vec2(id.y, sd.add(41)))
       .mul(1.5)
       .add(0.25);
-    const isLit = step(hash21(id.add(vec2(vInfo.y.mul(131), vInfo.y.mul(57)))), U.lit.mul(floorBias));
+    const isLit = step(hash21(id.add(vec2(sd.mul(3), sd.mul(7)))), U.lit.mul(floorBias));
     const hue = hash21(id.add(3.1));
     const col = mix(vec3(1, 0.62, 0.3), vec3(0.7, 0.84, 1), step(hue, mix(0.3, 0.8, glass)));
     // beyond the pixel grid, keep some blockiness so towers still sparkle
-    const coarse = hash21(floor(g.div(vec2(2, 1))).add(vInfo.y.mul(31)));
+    const coarse = hash21(floor(g.div(vec2(2, 1))).add(sd));
     const avg = vec3(0.95, 0.72, 0.5).mul(U.lit).mul(0.62).mul(coarse.mul(1.6).add(0.2));
     const windows = mix(
       col
