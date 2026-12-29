@@ -178,6 +178,36 @@ export interface EventResult {
   bestLap: number;
 }
 
+/** A corner on a race route that the driver must be told about: a turn at a junction, or a sharp bend. */
+export interface RouteTurn {
+  /** Metres along one lap of the route, at the apex. */
+  s: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Heading on the way in, before the turn. */
+  heading: number;
+  /** Heading change, radians. Positive turns right (heading decreases), negative turns left. */
+  angle: number;
+  /** Road width at the apex. */
+  width: number;
+}
+
+/** A barrier across the mouth of a road that is not on the route. Solid for racers; police and traffic pass. */
+export interface RouteBarrier {
+  /** Metres along one lap of the route at the junction. */
+  s: number;
+  /** Centre of the barrier, on the road surface. */
+  x: number;
+  y: number;
+  z: number;
+  /** Direction the barrier faces: out of the closed road, towards the junction. */
+  heading: number;
+  width: number;
+  /** Which way its arrows point, as read by a driver facing it from the junction: 1 right, -1 left. */
+  point: 1 | -1;
+}
+
 export interface EventRun {
   def: EventDef;
   route: Route;
@@ -193,6 +223,14 @@ export interface EventRun {
   timeLeft: number;
   score: number;
   wrongWay: boolean;
+  /** Corners in route order. Empty for events without a fixed route (escape, outlaw). */
+  turns: RouteTurn[];
+  /** Closed side roads in route order. Empty for escape and outlaw. */
+  barriers: RouteBarrier[];
+  /** Metres along the current lap of the route, for the player. */
+  routeS: number;
+  /** Seconds the player has been away from the route, 0 while on it. */
+  offRoute: number;
   result: EventResult | null;
 }
 

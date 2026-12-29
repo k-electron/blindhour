@@ -227,6 +227,10 @@ export function createRace(
       timeLeft: timeLimit(def, route),
       score: def.type === 'delivery' ? 100 : 0,
       wrongWay: false,
+      turns: [],
+      barriers: [],
+      routeS: 0,
+      offRoute: 0,
       result: null,
     };
     playerHint = 0;
@@ -519,6 +523,7 @@ export function createRace(
     project(r.route, car.x, car.z, playerHint, proj, playerStretch);
     playerHint = proj.i;
     playerS = proj.s;
+    r.routeS = proj.s;
     const type = r.def.type;
 
     if (type !== 'escape' && type !== 'outlaw') {

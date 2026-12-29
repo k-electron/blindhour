@@ -249,6 +249,11 @@ export interface HudState {
   target: number;
   progress: number;
   wrongWay: boolean;
+  /** Next corner of the race route: signed angle (+ right, radians) and metres to it. dist -1 when there is none near. */
+  turnAngle: number;
+  turnDist: number;
+  /** Seconds the player has been off the race route, 0 while on it. */
+  offRoute: number;
   countdown: number; // 3,2,1,0=GO,-1 none
   nightRep: number;
   repMult: number;

@@ -19,7 +19,7 @@ import type {
 } from '../contracts/game';
 import { MAX_UPGRADE } from '../contracts/game';
 import type { CameraRequest, GameAudio, GameRenderer, MusicMood, RenderFrame } from '../contracts/render';
-import type { CarInput, EventDef, EventResult, SimEvent } from '../contracts/sim';
+import type { CarInput, EventDef, EventResult, EventRun, SimEvent } from '../contracts/sim';
 import { STEP } from '../contracts/sim';
 import type { Poi, RoadHit, World } from '../contracts/world';
 import { clamp, damp } from '../core/math';
@@ -88,6 +88,7 @@ export class Game implements GameActions {
   private autosave = 0;
   private slow = 0;
   /** `auto`: drawn by the game to the current objective, not chosen on the map. */
+  private onCourse = false;
   private gps: { x: number; z: number; route: ReturnType<World['route']>; next: number; auto?: boolean } | null = null;
   /** Objective whose automatic route the player cleared. */
   private dismissed = '';
@@ -1409,17 +1410,43 @@ export class Game implements GameActions {
       h.target = run.def.targets?.[0] ?? 0;
       h.progress = me ? clamp(me.dist / (run.route.length * Math.max(1, run.def.laps)), 0, 1) : 0;
       h.wrongWay = run.wrongWay;
+      h.offRoute = run.offRoute;
+      this.nextTurn(h, run);
+      h.gps = courseAhead(run, car.x, car.z);
+      this.onCourse = true;
       h.countdown =
         run.phase === 'countdown' ? Math.ceil(run.countdown) : run.phase === 'live' && run.time < 1 ? 0 : -1;
     } else {
       h.position = h.racers = h.laps = 0;
       h.timeLeft = h.countdown = -1;
       h.wrongWay = false;
+      h.offRoute = 0;
+      h.turnDist = -1;
+      if (this.onCourse) {
+        this.onCourse = false;
+        if (!this.gps) h.gps = [];
+      }
     }
     this.blips(h);
     const hit = this.world.nearestRoad(car.x, car.z, car.y, 30, this.road);
     if (hit) h.street = this.world.edges[hit.edge]?.name ?? '';
     h.district = DISTRICT_NAMES[this.world.district(car.x, car.z)] ?? '';
+  }
+
+  /** The next corner worth calling out on a race route. */
+  private nextTurn(h: UiStore['hud'], run: EventRun): void {
+    h.turnDist = -1;
+    if (run.phase === 'done' || run.offRoute > 0) return;
+    const L = run.route.length;
+    let best = TURN_NOTICE;
+    for (const t of run.turns) {
+      let d = t.s - run.routeS;
+      if (run.route.closed && d < 0) d += L;
+      if (d < 0 || d >= best) continue;
+      best = d;
+      h.turnDist = d;
+      h.turnAngle = t.angle;
+    }
   }
 
   private blips(h: UiStore['hud']): void {
@@ -1458,6 +1485,30 @@ export class Game implements GameActions {
 
 /** SimWorld.wetness is a grip multiplier: 1 is dry. */
 const gripFor = (t: TimeOfDay, w: Weather) => (w === 'rain' ? 0.88 : t === 'blindhour' ? 0.95 : 1);
+
+/** Metres before a corner at which the HUD starts announcing it. */
+const TURN_NOTICE = 260;
+/** How much of the course the minimap shows ahead of the car. */
+const COURSE_AHEAD = 900;
+
+/** The course from the car onward as flat x,z pairs. Empty when the event has no fixed route. */
+function courseAhead(run: EventRun, x: number, z: number): number[] {
+  if (run.phase === 'done' || run.def.type === 'escape' || run.def.type === 'outlaw') return [];
+  const { pts, cum, length, closed } = run.route;
+  const n = cum.length;
+  const line = [x, z];
+  let i = 0;
+  while (i < n && cum[i]! <= run.routeS + 4) i++;
+  const lastLap = (run.racers.find((r) => r.agent === 0)?.lap ?? 0) + 1 >= run.def.laps;
+  for (let k = 0; k < n; k++, i++) {
+    const wraps = i >= n;
+    if (wraps && (!closed || lastLap)) break;
+    const j = i % n;
+    if (cum[j]! + (wraps ? length : 0) - run.routeS > COURSE_AHEAD) break;
+    line.push(pts[j * 3]!, pts[j * 3 + 2]!);
+  }
+  return line.length >= 4 ? line : [];
+}
 
 function offRoute(r: NonNullable<ReturnType<World['route']>>, x: number, z: number): number {
   let best = Infinity;
