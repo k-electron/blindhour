@@ -266,6 +266,10 @@ export class Game implements GameActions {
     else if (driving || screen === 'title' || screen === 'newgame' || screen === 'credits' || screen === 'results')
       this.autopilot.drive(s.state, dt, this.control, driving ? 95 : 24);
     else Object.assign(this.control, NEUTRAL);
+    if (this.autopilot.needsReset) {
+      this.autopilot.needsReset = false;
+      this.resetCar();
+    }
 
     this.acc += dt;
     while (this.acc >= STEP) {

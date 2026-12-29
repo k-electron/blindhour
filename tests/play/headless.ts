@@ -1,5 +1,7 @@
 /** The real game with a silent, invisible front end, for fast playthroughs in node. */
+import type { Settings } from '../../src/contracts/game';
 import type { GameAudio, GameRenderer } from '../../src/contracts/render';
+import type { GhostTrack } from '../../src/contracts/sim';
 import { Game } from '../../src/game';
 import type { Input } from '../../src/ui/bindings';
 import { createStore } from '../../src/ui/store';
@@ -8,7 +10,26 @@ import { createWorld } from '../../src/world';
 export const DT = 1 / 30;
 
 const memory = new Map<string, string>();
+
+/** Just enough IndexedDB for game/ghosts.ts, held in memory, so the Pale Car has lines to drive back. */
+export const ghosts = new Map<string, GhostTrack>();
+const request = <T>(result: () => T) => {
+  const r = { result: undefined as T, error: null, onsuccess: noop, onerror: noop, onupgradeneeded: noop };
+  queueMicrotask(() => {
+    r.result = result();
+    r.onsuccess();
+  });
+  return r;
+};
+const objectStore = {
+  get: (k: string) => request(() => ghosts.get(k)),
+  put: (v: GhostTrack, k: string) => request(() => void ghosts.set(k, structuredClone(v))),
+  clear: () => request(() => ghosts.clear()),
+};
+const db = { createObjectStore: () => objectStore, transaction: () => ({ objectStore: () => objectStore }) };
+
 Object.assign(globalThis, {
+  indexedDB: { open: () => request(() => db) },
   localStorage: {
     getItem: (k: string) => memory.get(k) ?? null,
     setItem: (k: string, v: string) => memory.set(k, v),
@@ -16,7 +37,10 @@ Object.assign(globalThis, {
   },
 });
 
-const noop = () => undefined;
+function noop(): void {}
+/** Let ghost loading and saving finish: the game awaits them. */
+export const settle = () => new Promise<void>((done) => setImmediate(done));
+
 const renderer: GameRenderer = {
   init: async () => undefined,
   setAtmosphere: noop,
@@ -44,10 +68,14 @@ const input = {
   dispose: noop,
 } as unknown as Input;
 
-export function headless() {
+const world = createWorld();
+
+export function headless(difficulty: Settings['difficulty'] = 'normal') {
+  memory.clear();
+  ghosts.clear();
   const store = createStore();
-  store.settings.value = { ...store.settings.value, difficulty: 'easy', tips: false };
-  const game = new Game({ store, world: createWorld(), renderer, audio, input, save: null });
+  store.settings.value = { ...store.settings.value, difficulty, tips: false };
+  const game = new Game({ store, world, renderer, audio, input, save: null });
   game.autopilotOn = true;
   return { game, store };
 }

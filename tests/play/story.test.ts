@@ -1,54 +1,133 @@
 /**
- * Plays the whole story through the real game class, headless: every cutscene, call, event and garage visit.
- * Local only (`pnpm play`): it simulates hours of driving in a few minutes.
+ * Plays the whole story through the real game class, headless: every cutscene, call, event and garage visit,
+ * on normal difficulty. Local only (`pnpm play`): it simulates hours of driving in a few minutes.
  */
 import { expect, test } from 'vitest';
-import { eventById } from '../../src/content/events';
+import { CARS, carById, tunedSpec } from '../../src/content/cars';
+import { eventById, GHOST_SOURCES } from '../../src/content/events';
+import { BEATS } from '../../src/content/story';
+import { MAX_UPGRADE, type Settings, UPGRADE_SLOTS } from '../../src/contracts/game';
+import type { CarSpec } from '../../src/contracts/sim';
 import { hasWon } from '../../src/game/director';
-import { DT, headless } from './headless';
+import { sampleGhost } from '../../src/sim/ghost';
+import { DT, ghosts, headless, settle } from './headless';
 
-test('a new driver can finish the story', { timeout: 1_800_000 }, () => {
-  const { game, store } = headless();
+const pace = (s: CarSpec) => s.topSpeed + s.accel * 5 + s.grip * 25;
+
+test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
+  const { game, store } = headless((process.env.PLAY_DIFFICULTY ?? 'normal') as Settings['difficulty']);
   const log: string[] = [];
+  const beats: Array<{ id: string; at: number; stacked: boolean }> = [];
+  let clock = 0;
+  const watchBeats = () => {
+    const seen = game.currentSave()!.beats;
+    while (beats.length < seen.length) {
+      const id = seen[beats.length]!;
+      const talking = store.call.value?.beat && store.call.value.beat.id !== id;
+      beats.push({ id, at: clock, stacked: !!talking });
+    }
+  };
   const run = (seconds: number, until?: () => boolean): boolean => {
     for (let t = 0; t < seconds; t += DT) {
       if (store.screen.value === 'cutscene') game.skipCutscene();
+      if (store.screen.value === 'credits') game.go('drive');
       if (until?.()) return true;
       if (store.screen.value === 'busted') game.go('drive');
       if (store.screen.value === 'drive') game.advance(DT);
       game.narrator.update(DT);
+      clock += DT;
+      watchBeats();
     }
     return until?.() ?? false;
   };
+
+  /** Pick the quickest car owned (or worth buying) and put the spare cash into it. */
+  const shop = () => {
+    const save = game.currentSave()!;
+    const rate = (i: number) => pace(tunedSpec(carById(save.cars[i]!.carId), save.cars[i]!.upgrades));
+    let best = 0;
+    for (let i = 1; i < save.cars.length; i++) if (rate(i) > rate(best)) best = i;
+    // A dealer car worth having: clearly quicker than what we drive, with money left for parts.
+    const buy = CARS.filter(
+      (c) =>
+        !c.storyOnly &&
+        c.price <= save.cash * 0.8 &&
+        c.unlockLevel <= save.level &&
+        pace(c.spec) > rate(best) + 8 &&
+        !save.cars.some((o) => o.carId === c.id),
+    ).sort((a, b) => pace(b.spec) - pace(a.spec))[0];
+    if (buy) game.buyCar(buy.id);
+    else if (best !== save.activeCar) game.selectCar(best);
+    for (let level = 0; level < MAX_UPGRADE; level++)
+      for (const slot of UPGRADE_SLOTS)
+        if (game.currentSave()!.cars[game.currentSave()!.activeCar]!.upgrades[slot] === level) game.buyUpgrade(slot);
+  };
+
   game.newGame('Ada');
+  await settle();
   const tries: Record<string, number> = {};
-  const limit = Number(process.env.PLAY_EVENTS ?? 160);
-  for (let turn = 1; !hasWon(game.currentSave()!, 'final-pale'); turn++) {
-    if (turn > limit) {
-      console.log(log.join('\n'));
-      throw new Error(`Still in chapter ${game.currentSave()!.chapter} after ${limit} events`);
-    }
+  const fails: Record<string, number> = {};
+  const chapters: Record<number, { events: number; lost: number; minutes: number; cash: number; level: number }> = {};
+  const limit = Number(process.env.PLAY_EVENTS ?? 140);
+  let paleChecked = false;
+  let paleDrift = Number.POSITIVE_INFINITY;
+
+  for (let turn = 1; turn <= limit && !hasWon(game.currentSave()!, 'final-pale'); turn++) {
+    const before = clock;
     run(6);
     const save = game.currentSave()!;
-    // Follow the on-screen objective, or the easiest open event if it names none.
+    const chapter = save.chapter;
+    // Follow the on-screen objective; after repeated failures go and do something else first.
+    const open = store.available.value
+      .filter((e) => !hasWon(save, e) && !eventById(e)?.boss)
+      .sort((a, b) => (tries[a] ?? 0) - (tries[b] ?? 0));
     const goal = store.objective.value?.eventId;
-    const id =
-      goal && (tries[goal] ?? 0) < 6
-        ? goal
-        : store.available.value.find((e) => !hasWon(save, e) && !eventById(e)?.boss && (tries[e] ?? 0) < 3);
+    const id = goal && ((tries[goal] ?? 0) % 6 !== 5 || open.length === 0) ? goal : (open[0] ?? goal);
     if (!id) {
-      console.log(log.join('\n'));
-      throw new Error(`Nothing to do in chapter ${save.chapter}: ${store.objective.value?.text}`);
+      log.push(`Nothing to do in chapter ${chapter}: ${store.objective.value?.text}`);
+      break;
     }
+
+    // The first time the final is offered: is the Pale Car really replaying the line this player recorded?
+    if (id === 'final-pale' && !paleChecked) {
+      paleChecked = true;
+      game.startEvent(id);
+      await settle();
+      run(20, () => (game.sim.state.run?.time ?? 0) > 8);
+      const track = GHOST_SOURCES.map((s) => ghosts.get(s)).find(Boolean);
+      const pale = game.sim.state.agents.find((a) => a.alive && a.kind === 'rival');
+      if (track && pale) {
+        // The replay runs a shade faster or slower with difficulty: compare against the path, not the clock.
+        const time = game.sim.state.run?.time ?? 0;
+        const at = { x: 0, y: 0, z: 0, heading: 0, speed: 0, done: false };
+        for (let t = time * 0.9; t < time * 1.1; t += 0.02) {
+          sampleGhost(track, t, 0, at);
+          paleDrift = Math.min(paleDrift, Math.hypot(at.x - pale.car.x, at.z - pale.car.z));
+        }
+      }
+      game.quitEvent();
+      run(4);
+    }
+
     tries[id] = (tries[id] ?? 0) + 1;
     game.startEvent(id);
-    const done = run(900, () => store.screen.value === 'results');
-    const r = store.results.value?.result;
+    await settle();
+    const done = run(900, () => store.screen.value === 'results' || store.screen.value === 'busted');
+    await settle();
+    const r = store.screen.value === 'results' ? store.results.value?.result : undefined;
+    const outcome = r
+      ? `P${r.position} medal${r.medal} ${r.time.toFixed(0)}s score ${r.score}`
+      : done
+        ? 'BUSTED'
+        : 'TIMEOUT';
+    if (!r?.won) fails[id] = (fails[id] ?? 0) + 1;
     log.push(
-      `${turn} ch${save.chapter} L${save.level} ${id} ${eventById(id)?.type} ${done ? `P${r?.position} medal${r?.medal} ${r?.time.toFixed(0)}s` : 'TIMEOUT'} $${save.cash} rep ${Math.round(save.rep)}+${Math.round(save.nightRep)}`,
+      `${turn} ch${chapter} L${save.level} ${id} ${eventById(id)?.type} ${outcome} $${save.cash} rep ${Math.round(save.rep)}+${Math.round(save.nightRep)}`,
     );
-    if (done) game.back();
+    if (store.screen.value === 'busted') game.go('drive');
+    else if (r) game.back();
     else game.quitEvent();
+    await settle();
     run(4);
     // Bank and spend like a sensible player.
     const garage = game.world.pois.find((p) => p.kind === 'garage')!;
@@ -58,10 +137,30 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, () => {
     game.interact();
     if (store.screen.value === 'cutscene') run(1);
     if (store.screen.value === 'garage') {
-      for (const slot of ['engine', 'tyres', 'chassis', 'nitro', 'brakes'] as const) game.buyUpgrade(slot);
+      shop();
       game.go('drive');
     } else log.push(`  garage did not open: ${store.screen.value}`);
+    chapters[chapter] ??= { events: 0, lost: 0, minutes: 0, cash: 0, level: 1 };
+    const c = chapters[chapter];
+    c.events++;
+    if (!r?.won) c.lost++;
+    c.minutes = Math.round((c.minutes + (clock - before) / 60) * 10) / 10;
+    c.cash = save.cash;
+    c.level = save.level;
   }
+
+  const save = game.currentSave()!;
+  const list = (items: string[]) => items.join(', ') || 'none';
+  log.push(
+    'chapter events lost minutes cash level',
+    ...Object.entries(chapters).map(([n, c]) => `${n} ${c.events} ${c.lost} ${c.minutes} ${c.cash} ${c.level}`),
+    `retries over 3: ${list(Object.entries(fails).flatMap(([k, n]) => (n > 3 ? [`${k} x${n}`] : [])))}`,
+    `never fired: ${list(BEATS.filter((b) => !save.beats.includes(b.id)).map((b) => b.id))}`,
+    `beats within 2 s of the last or over another: ${list(beats.flatMap((b, i) => (b.stacked || (i > 0 && b.at - beats[i - 1]!.at < 2) ? [`${b.id}@${Math.round(b.at)}`] : [])))}`,
+    `total ${(clock / 60).toFixed(0)} sim min, chapter ${save.chapter}, level ${save.level}, $${save.cash}, cars ${save.cars.map((c) => c.carId).join(' ')}, ghost gap ${paleDrift.toFixed(1)} m`,
+  );
   console.log(log.join('\n'));
-  expect(game.currentSave()!.chapter).toBe(6);
+  expect(save.chapter, 'story stalled').toBe(6);
+  expect(hasWon(save, 'final-pale'), 'never beat the Pale Car').toBe(true);
+  expect(paleDrift, 'the Pale Car is not on the recorded line').toBeLessThan(6);
 });

@@ -1,97 +1,467 @@
-/** A simple driver: used by the title screen's attract mode and by automated playthroughs. */
-import type { CarInput, SimWorld } from '../contracts/sim';
+/**
+ * The computer at the wheel: the title screen's attract mode and automated playthroughs. It drives like a
+ * decent player, not a perfect one: keeps off the limit, avoids traffic, drifts on purpose in drift events,
+ * treats a delivery gently, runs away from the police and rams them when the event asks for it.
+ */
+import type { Agent, CarInput, CarState, EventRun, SimWorld } from '../contracts/sim';
 import type { Route, World } from '../contracts/world';
-import { clamp, wrapAngle } from '../core/math';
+import { clamp, damp, wrapAngle } from '../core/math';
+import { range, rng } from '../core/rng';
+import { bearing, drive, lateralGrip, newUnstick, unstick } from '../sim/driver';
+import { newPose } from '../sim/roadnet';
+import {
+  analyse,
+  newProjection,
+  newStretch,
+  project as projectOn,
+  type RouteInfo,
+  sampleRoute,
+  speedProfile,
+} from '../sim/route';
+
+interface Style {
+  /** Share of the tyres used in corners and of the brakes on the way in. */
+  grip: number;
+  brake: number;
+  top: number;
+  /** Never planned slower than this (drifting needs speed). */
+  floor: number;
+  nitro: boolean;
+  drift: boolean;
+  careful: boolean;
+}
+
+const base: Style = { grip: 0.84, brake: 0.62, top: 120, floor: 0, nitro: true, drift: false, careful: false };
+const RACE: Style = base;
+const DRAG: Style = { ...base, grip: 0.9 };
+const DRIFT: Style = { ...base, grip: 0.7, top: 23, floor: 19, nitro: false, drift: true };
+const CAREFUL: Style = { ...base, grip: 0.55, brake: 0.42, top: 27, nitro: false, careful: true };
+const CRUISE: Style = { ...base, grip: 0.6, brake: 0.45, nitro: false };
+const FLEE: Style = { ...base, grip: 0.8 };
+
+const isCop = (a: Agent) => a.kind === 'cop' || a.kind === 'swat' || a.kind === 'interceptor';
 
 export class Autopilot {
-  private route: Route | null = null;
-  private s = 0;
-  private stuck = 0;
-  private hops = 0;
+  /** Set when a driver would press "back on road". The owner resets the car and clears it. */
+  needsReset = false;
+
   private readonly world: World;
+  private readonly random = rng(1913);
+  private readonly pose = newPose();
+  private readonly proj = newProjection();
+  private readonly stretch = newStretch();
+  private readonly everywhere = newStretch();
+  private readonly stuck = newUnstick();
+
+  private info: RouteInfo | null = null;
+  private profile: Float32Array = new Float32Array(0);
+  private style: Style = RACE;
+  private wet = 1;
+  private hint = -1;
+  private s = 0;
+  /** Own route when no event dictates one: cruising or running from the police. */
+  private own: Route | null = null;
+  private lane = 0;
+  private offset = 0;
+  /** Speed cap from traffic that can't be driven around. */
+  private limit = Infinity;
+  private readonly obstacles: Array<{ ds: number; lat: number; along: number; need: number }> = [];
+  private readonly other = newProjection();
+  private mistake = 0;
+  private mistakeIn = 8;
+  private progress = 0;
+  private stalled = 0;
+  private tap = 0;
+  private hold = 0;
+  private flick = 1;
+  private after = 0;
+  private driftCool = 0;
+  private backOff = 0;
+  private repath = 0;
+
   constructor(world: World) {
     this.world = world;
   }
 
   reset(): void {
-    this.route = null;
-    this.stuck = 0;
+    this.info = null;
+    this.own = null;
+    this.needsReset = false;
+    this.progress = this.stalled = this.tap = this.hold = this.backOff = 0;
+    this.stuck.slow = this.stuck.reverse = this.stuck.total = 0;
   }
 
   /** maxSpeed caps cruising speed in m/s. */
   drive(sim: SimWorld, dt: number, out: CarInput, maxSpeed = 60): void {
-    const car = sim.player.car;
-    const run = sim.run;
-    let route: Route | null = run && run.phase !== 'done' ? run.route : this.route;
-    if (!route || (!run && this.s > route.length - 80)) route = this.route = this.pickRoute(car.x, car.z);
     out.throttle = 0;
     out.brake = 0;
     out.steer = 0;
     out.handbrake = false;
     out.nitro = false;
-    if (!route) return;
-    this.s = project(route, car.x, car.z);
+    const run = sim.run && sim.run.phase !== 'done' ? sim.run : null;
+    if (run && run.phase !== 'live') {
+      // Held on the grid: rev it.
+      out.throttle = 1;
+      this.progress = this.stalled = 0;
+      this.info = null;
+      this.own = null;
+      return;
+    }
+    const phase = sim.pursuit.phase;
+    const hunted = phase === 'chase' || phase === 'search';
+    const type = run?.def.type;
+    let want = maxSpeed;
+    if (type === 'outlaw') want = this.ram(sim, dt, out, maxSpeed);
+    else if (type === 'escape' || (!run && hunted)) want = this.flee(sim, dt, out, maxSpeed);
+    else if (run) {
+      this.own = null;
+      const style = type === 'drift' ? DRIFT : type === 'delivery' ? CAREFUL : type === 'drag' ? DRAG : RACE;
+      want = this.follow(sim, run.route, style, maxSpeed, dt, out);
+      this.watchProgress(run, dt);
+    } else want = this.cruise(sim, dt, out, maxSpeed);
+
+    unstick(sim.player.car, out, this.stuck, want, dt);
+    if (this.stuck.total > 4) {
+      this.needsReset = true;
+      this.stuck.total = 0;
+    }
+  }
+
+  /** No headway for a while (wrong side of a barrier, missed gate): press reset. */
+  private watchProgress(run: EventRun, dt: number): void {
+    let dist = 0;
+    for (const r of run.racers) if (r.agent === 0) dist = r.dist;
+    if (dist > this.progress + 20 || dist < this.progress - 200) {
+      this.progress = dist;
+      this.stalled = 0;
+    } else this.stalled += dt;
+    if (this.stalled > 7) {
+      this.stalled = 0;
+      this.needsReset = true;
+      this.info = null;
+    }
+  }
+
+  private cruise(sim: SimWorld, dt: number, out: CarInput, maxSpeed: number): number {
+    const car = sim.player.car;
+    if (!this.own || this.s > this.own.length - 90) this.own = this.pickRoute(car.x, car.z, car.heading, null);
+    return this.own ? this.follow(sim, this.own, CRUISE, maxSpeed, dt, out) : 0;
+  }
+
+  /** Run: keep picking roads that lead away from the cars with sirens. */
+  private flee(sim: SimWorld, dt: number, out: CarInput, maxSpeed: number): number {
+    const car = sim.player.car;
+    const fx = Math.sin(car.heading);
+    const fz = Math.cos(car.heading);
+    let tx = 0;
+    let tz = 0;
+    let n = 0;
+    let ahead = false;
+    for (const a of sim.agents) {
+      if (!a.alive || !a.siren || !isCop(a)) continue;
+      const dx = a.car.x - car.x;
+      const dz = a.car.z - car.z;
+      if (dx * dx + dz * dz > 220 * 220) continue;
+      tx += a.car.x;
+      tz += a.car.z;
+      n++;
+      const f = dx * fx + dz * fz;
+      if (f > 15 && f < 90 && Math.abs(dx * fz - dz * fx) < 8) ahead = true;
+    }
+    const threat = n ? { x: tx / n, z: tz / n } : sim.pursuit.lastSeen;
+    this.repath -= dt;
+    if (!this.own || this.s > this.own.length - 90 || (ahead && this.repath <= 0)) {
+      this.repath = 6;
+      this.own = this.pickRoute(car.x, car.z, car.heading, threat);
+    }
+    return this.own ? this.follow(sim, this.own, FLEE, maxSpeed, dt, out) : 0;
+  }
+
+  /** Outlaw events: put the nose into the nearest police car, back off, do it again. */
+  private ram(sim: SimWorld, dt: number, out: CarInput, maxSpeed: number): number {
+    const car = sim.player.car;
+    let best: Agent | null = null;
+    let bd = Infinity;
+    for (const a of sim.agents) {
+      if (!a.alive || !a.siren || !isCop(a) || a.car.damage >= 1) continue;
+      const d = (a.car.x - car.x) ** 2 + (a.car.z - car.z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    if (!best) return this.cruise(sim, dt, out, Math.min(maxSpeed, 25));
+    const c = best.car;
+    const d = Math.sqrt(bd);
+    this.backOff -= dt;
+    if (d < 9 && Math.abs(car.speed) < 9 && this.backOff < -1) this.backOff = 1.8;
+    if (this.backOff > 0) {
+      // Make room for a run-up.
+      drive(car, car.x * 2 - c.x, car.z * 2 - c.z, 24, out);
+      this.info = null;
+      return 24;
+    }
+    if (d > 110) {
+      this.repath -= dt;
+      if (!this.own || this.s > this.own.length - 30 || this.repath <= 0) {
+        this.repath = 4;
+        this.own = this.world.route(
+          [
+            { x: car.x, z: car.z },
+            { x: c.x, z: c.z },
+          ],
+          false,
+        );
+      }
+      if (this.own) return this.follow(sim, this.own, FLEE, maxSpeed, dt, out);
+    }
+    const lead = Math.min(1.2, d / Math.max(20, car.speed + 10));
+    const x = c.x + c.vx * lead;
+    const z = c.z + c.vz * lead;
+    const vt = Math.min(maxSpeed, Math.abs(bearing(car, x, z)) < 0.5 ? 45 : 17);
+    const angle = drive(car, x, z, vt, out);
+    out.nitro = Math.abs(angle) < 0.15 && d < 70 && car.nitro > 0.2;
+    this.info = null;
+    this.own = null;
+    return vt;
+  }
+
+  /** Follow a route on its racing line. Returns the speed it is aiming for. */
+  private follow(sim: SimWorld, route: Route, style: Style, maxSpeed: number, dt: number, out: CarInput): number {
+    const car = sim.player.car;
     const v = Math.max(0, car.speed);
-    const look = 8 + v * 0.45;
-    const at = pointAt(route, this.s + look);
-    const want = Math.atan2(at.x - car.x, at.z - car.z);
-    const err = wrapAngle(want - car.heading);
-    out.steer = clamp(-err * 2.4, -1, 1);
-    // Slow for the sharpest bend within braking distance.
-    let target = maxSpeed;
-    for (let d = 15; d < 30 + v * 2.2; d += 12) {
-      const a = pointAt(route, this.s + d - 10);
-      const b = pointAt(route, this.s + d);
-      const c = pointAt(route, this.s + d + 10);
-      const bend = Math.abs(wrapAngle(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z))) / 10;
-      const corner = Math.sqrt(9 / Math.max(bend, 1e-4));
-      target = Math.min(target, Math.sqrt(corner * corner + 2 * 8 * Math.max(0, d - 12)));
-    }
-    if (v > target + 1) out.brake = clamp((v - target) / 8, 0.2, 1);
-    else out.throttle = 1;
-    out.nitro = car.nitro > 0.5 && target >= maxSpeed && Math.abs(err) < 0.05;
-    this.stuck = v < 2 && out.throttle > 0 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2);
-    if (this.stuck > 2) {
-      out.throttle = 0;
-      out.brake = 1;
-      out.steer = -out.steer;
-      if (this.stuck > 3.5) this.stuck = 0;
-    }
-  }
-
-  private pickRoute(x: number, z: number): Route | null {
-    this.hops++;
-    for (let i = 0; i < 6; i++) {
-      const n = this.world.nodes[(this.hops * 7919 + i * 104729) % this.world.nodes.length];
-      if (!n || Math.hypot(n.x - x, n.z - z) < 600) continue;
-      const r = this.world.route(
-        [
-          { x, z },
-          { x: n.x, z: n.z },
-        ],
-        false,
+    const wet = sim.wetness > 0.5 ? Math.min(1, sim.wetness) : 1;
+    if (this.info?.route !== route || this.style !== style || Math.abs(wet - this.wet) > 0.04) {
+      const fresh = this.info?.route !== route;
+      this.info = fresh ? analyse(route) : this.info!;
+      this.style = style;
+      this.wet = wet;
+      this.profile = speedProfile(
+        this.info,
+        lateralGrip(car) * wet * style.grip,
+        car.spec.brake * style.brake,
+        Math.min(style.top, car.spec.topSpeed * 1.1),
       );
-      if (r && r.length > 500) return r;
+      if (fresh) {
+        this.hint = -1;
+        this.tap = this.hold = 0;
+      }
     }
-    return null;
-  }
-}
+    const info = this.info!;
 
-const tmp = { x: 0, z: 0 };
-export function pointAt(r: Route, s: number): { x: number; z: number } {
-  if (r.closed) s = ((s % r.length) + r.length) % r.length;
-  s = clamp(s, 0, r.length);
-  let lo = 0;
-  let hi = r.cum.length - 1;
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1;
-    if (r.cum[m]! <= s) lo = m;
-    else hi = m;
+    // Where we are, searched just around where we were so courses that cross themselves don't confuse it.
+    if (this.hint >= 0) {
+      this.stretch.from = this.s - 40;
+      this.stretch.span = 220;
+      projectOn(route, car.x, car.z, this.hint, this.proj, this.stretch);
+    }
+    if (this.hint < 0 || this.proj.d2 > 45 * 45) {
+      // A lap starts where it ends: the first fix prefers the opening stretch.
+      this.everywhere.from = -40;
+      this.everywhere.span = sim.run && this.hint < 0 ? 260 : Infinity;
+      projectOn(route, car.x, car.z, -1, this.proj, this.everywhere);
+      if (this.proj.d2 > 45 * 45) {
+        this.everywhere.span = Infinity;
+        projectOn(route, car.x, car.z, -1, this.proj, this.everywhere);
+      }
+      this.lane = this.offset = this.proj.lateral;
+    }
+    this.hint = this.proj.i;
+    this.s = this.proj.s;
+    const s = this.s;
+
+    const i = sampleRoute(route, s + 6 + v * 0.45, this.pose);
+    const width = route.width[i]!;
+    const half = Math.max(0, width / 2 - car.spec.hx - 0.5);
+    // Keep a touch right of centre so oncoming traffic is not the default. A drag strip: hold your lane.
+    const line = style === DRAG ? this.lane : info.line[i]! + Math.min(1.6, half * 0.3);
+    const clear = this.pickLane(sim, route, style.careful, clamp(line, -half, half), half);
+    this.offset = damp(this.offset, clear, 5, dt);
+    const off = clamp(this.offset, -half, half);
+    sampleRoute(route, s + 6 + v * 0.45, this.pose);
+    const h = this.pose.h;
+    const tx = this.pose.x - Math.cos(h) * off;
+    const tz = this.pose.z + Math.sin(h) * off;
+
+    this.mistakeIn -= dt;
+    if (this.mistakeIn <= 0) {
+      this.mistakeIn = range(this.random, 9, 20);
+      this.mistake = range(this.random, 0.4, 1);
+    }
+    this.mistake = Math.max(0, this.mistake - dt);
+
+    const j = sampleRoute(route, s + v * 0.22 + 3, this.pose);
+    let vt = this.profile[j]!;
+    // Drifting wants speed, but a junction corner is still a junction corner.
+    if (vt > 17) vt = Math.max(vt, style.floor);
+    vt = Math.min(vt, maxSpeed);
+    if (this.mistake > 0 && !style.careful) vt *= 1.08;
+    vt = Math.min(vt, this.limit);
+    drive(car, tx, tz, vt, out);
+
+    if (style.drift) this.slide(route, v, width, dt, car, out);
+    else if (style.nitro) {
+      const ahead = this.profile[sampleRoute(route, s + 40 + v, this.pose)]!;
+      const open = ahead > v + 8 && Math.abs(out.steer) < 0.3 && !car.drifting && vt > v + 3;
+      out.nitro = open && v > 14 && car.nitro > (car.nitroOn ? 0.02 : 0.35);
+    }
+    return vt;
   }
-  const t = (s - r.cum[lo]!) / Math.max(1e-6, r.cum[hi]! - r.cum[lo]!);
-  tmp.x = r.pts[lo * 3]! + (r.pts[hi * 3]! - r.pts[lo * 3]!) * t;
-  tmp.z = r.pts[lo * 3 + 2]! + (r.pts[hi * 3 + 2]! - r.pts[lo * 3 + 2]!) * t;
-  return { x: tmp.x, z: tmp.z };
+
+  /**
+   * Cars in the way, measured along the road so bends don't hide them: picks the lateral position that
+   * stays clear longest without straying from the line, and notes the car it would still run into.
+   */
+  private pickLane(sim: SimWorld, route: Route, careful: boolean, line: number, half: number): number {
+    const car = sim.player.car;
+    const v = Math.max(0, car.speed);
+    const seen = this.obstacles;
+    let n = 0;
+    this.stretch.from = this.s - 8;
+    this.stretch.span = 130;
+    for (const a of sim.agents) {
+      if (!a.alive || a === sim.player) continue;
+      const o = a.car;
+      if ((o.x - car.x) ** 2 + (o.z - car.z) ** 2 > 110 * 110 || Math.abs(o.y - car.y) > 3) continue;
+      projectOn(route, o.x, o.z, this.hint, this.other, this.stretch);
+      if (this.other.d2 > 14 * 14) continue;
+      let ds = this.other.s - this.s;
+      if (route.closed && ds < -route.length / 2) ds += route.length;
+      if (ds < -6 || ds > 110) continue;
+      sampleRoute(route, this.other.s, this.pose);
+      const slot = seen[n] ?? (seen[n] = { ds: 0, lat: 0, along: 0, need: 0 });
+      slot.ds = ds;
+      slot.lat = this.other.lateral;
+      slot.along = o.vx * Math.sin(this.pose.h) + o.vz * Math.cos(this.pose.h);
+      slot.need = car.spec.hx + o.spec.hx + (careful ? 1 : 0.5);
+      n++;
+    }
+    const horizon = careful ? 4 : 3;
+    const here = this.proj.lateral;
+    let best = line;
+    let cost = Infinity;
+    let block = -1;
+    let ttc = Infinity;
+    for (let k = -1; k <= 8; k++) {
+      const c = k < 0 ? line : -half + (half * 2 * k) / 8;
+      let value = Math.abs(c - line) * 0.4 + Math.abs(c - here) * 0.2;
+      let first = -1;
+      let soon = Infinity;
+      for (let i = 0; i < n; i++) {
+        const o = seen[i]!;
+        // Alongside: don't swerve through them.
+        if (o.ds < 6) {
+          if ((o.lat - here) * (o.lat - c) < 0 || Math.abs(o.lat - c) < o.need) value += 40;
+          continue;
+        }
+        if (Math.abs(o.lat - c) >= o.need) continue;
+        const closing = v - o.along;
+        if (closing < 0.5 && o.ds > 12) continue;
+        const t = Math.max(0, o.ds - 6) / Math.max(closing, 0.5);
+        if (t < horizon) value += (horizon - t) * 12;
+        if (t < soon) {
+          soon = t;
+          first = i;
+        }
+      }
+      if (value < cost) {
+        cost = value;
+        best = c;
+        block = first;
+        ttc = soon;
+      }
+    }
+    this.limit = Infinity;
+    if (block >= 0 && ttc < (careful ? 2.4 : 1.1)) {
+      const o = seen[block]!;
+      this.limit = Math.max(5, o.along + (o.ds - 10) * (careful ? 0.4 : 0.9));
+    }
+    return best;
+  }
+
+  /** Drift events: a handbrake tap into bends that really turn, and weaving where the road is wide. */
+  private slide(route: Route, v: number, width: number, dt: number, car: CarState, out: CarInput): void {
+    const info = this.info!;
+    const s = this.s;
+    this.driftCool -= dt;
+    this.hold -= dt;
+    if (this.tap <= 0 && this.driftCool <= 0 && v > 17.5 && this.proj.d2 < 20 * 20) {
+      // Positive curvature bends left, so the steering sign is the other way round.
+      const k = info.curve[sampleRoute(route, s + 12, this.pose)]!;
+      let turn = 0;
+      for (let d = 4; d <= 40; d += 6) turn += info.curve[sampleRoute(route, s + d, this.pose)]! * 6;
+      // Narrow streets only forgive a slide that is going round a real corner.
+      const open = width >= 12.5;
+      if (
+        Math.abs(turn) > (open ? 0.25 : 0.8) &&
+        Math.sign(k) === Math.sign(turn) &&
+        Math.abs(out.steer) > (open ? 0.08 : 0.3)
+      ) {
+        this.flick = -Math.sign(k);
+        this.tap = 0.2;
+        this.hold = 0.25;
+        this.after = 0.35;
+        this.driftCool = 1.1;
+      } else if (open && s < route.length - 60 && this.settled(car, route, width)) {
+        this.flick = this.proj.lateral > 0 ? -1 : 1;
+        this.tap = 0.15;
+        this.hold = 0.4;
+        this.after = -0.5;
+        this.driftCool = 2.4;
+      }
+    }
+    if (this.tap > 0) {
+      this.tap -= dt;
+      out.handbrake = true;
+      out.steer = this.flick * 0.8;
+    } else if (this.hold > 0) out.steer = this.flick * this.after;
+    else if (car.drifting) {
+      // Steer the direction of travel back down the road; full opposite lock once the slide is no longer needed.
+      const dir = car.slip >= 0 ? 1 : -1;
+      sampleRoute(route, s + 8 + v * 0.6, this.pose);
+      const to = Math.atan2(this.pose.x - car.x, this.pose.z - car.z);
+      const need = -wrapAngle(to - car.heading - car.slip) * dir;
+      out.steer = need < 0.1 ? -dir : clamp((need - 0.03) * 5, 0, 1) * dir;
+    } else return;
+    out.throttle = 1;
+    out.brake = 0;
+  }
+
+  /** Near the middle of a long straight and pointing down it: safe to throw the tail out. */
+  private settled(car: CarState, route: Route, width: number): boolean {
+    if (Math.abs(this.proj.lateral) > width * 0.22) return false;
+    for (let d = 0; d <= 60; d += 10)
+      if (Math.abs(this.info!.curve[sampleRoute(route, this.s + d, this.pose)]!) > 0.004) return false;
+    sampleRoute(route, this.s + 25, this.pose);
+    return Math.abs(wrapAngle(car.heading - this.pose.h)) < 0.08;
+  }
+
+  /** A far junction to drive to, preferring straight ahead and, when hunted, away from the threat. */
+  private pickRoute(x: number, z: number, heading: number, threat: { x: number; z: number } | null): Route | null {
+    const nodes = this.world.nodes;
+    let best = null;
+    let score = -Infinity;
+    for (let i = 0; i < 80; i++) {
+      const n = nodes[Math.floor(this.random() * nodes.length)]!;
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d < 350 || d > 900) continue;
+      const forward = ((n.x - x) * Math.sin(heading) + (n.z - z) * Math.cos(heading)) / d;
+      let value = forward * 300 + this.random() * 100;
+      if (threat) value += Math.hypot(n.x - threat.x, n.z - threat.z);
+      if (value > score) {
+        score = value;
+        best = n;
+      }
+    }
+    if (!best) return null;
+    return this.world.route(
+      [
+        { x, z },
+        { x: best.x, z: best.z },
+      ],
+      false,
+    );
+  }
 }
 
 /** Distance along the route of the closest sample. */
