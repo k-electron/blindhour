@@ -245,8 +245,10 @@ export class Garage {
     cam.lookAt(this.target);
     const widen = cam.aspect < 1.7 ? 1.7 / Math.max(cam.aspect, 1) : 1;
     cam.fov = (2 * Math.atan(Math.tan((34 * Math.PI) / 360) * widen) * 180) / Math.PI;
-    // shift the picture, not the orbit, so dragging still turns about the car
-    cam.setViewOffset(1000, 1000, title ? -150 : -110, title ? -20 : 0, 1000, 1000);
+    // shift the picture, not the orbit, so dragging still turns about the car.
+    // three sets cam.aspect from the full size given here, so it has to have the screen's shape.
+    const w = 1000 * cam.aspect;
+    cam.setViewOffset(w, 1000, w * (title ? -0.15 : -0.11), title ? -20 : 0, w, 1000);
     cam.updateMatrixWorld();
   }
 

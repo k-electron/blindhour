@@ -140,7 +140,7 @@ export class CameraRig {
         this.pos.y - p.pitch * 12 * dir - (hood ? 0.62 : 0.15),
         this.pos.z + c * 12 * dir,
       );
-      fov = (hood ? 70 : 76) + 16 * smooth(8, 85, speed) + (car.nitroOn ? 6 : 0);
+      fov = (hood ? 58 : 62) + 11 * smooth(8, 85, speed) + (car.nitroOn ? 5 : 0);
       roll = p.roll * 0.5;
     } else if (mode === 'chase') {
       const far = settings.camera === 'far';
@@ -172,7 +172,7 @@ export class CameraRig {
         this.height + (far ? 0.8 : 0.82) * big + this.dip * 0.3 - p.pitch * ahead * 0.7,
         p.z + c * ahead + s * this.side,
       );
-      fov = 58 + 19 * smooth(6, 88, speed) + (car.nitroOn ? 8 : 0);
+      fov = 50 + 14 * smooth(6, 88, speed) + (car.nitroOn ? 6 : 0);
       roll = back ? 0 : clamp(car.yawRate * 0.016, -0.03, 0.03) * smooth(8, 40, speed);
       this.tempFrom.set(p.x, p.y + p.kind.height * 0.8, p.z);
       this.collide(this.tempFrom, world, cut ? 10 : dt);
@@ -276,8 +276,10 @@ export class CameraRig {
     cam.position.z += wobble(time * 29, 3) * (shake * 0.22 + buzz);
     cam.lookAt(this.target);
     cam.rotateZ(roll + wobble(time * 23, 4) * shake * 0.05);
-    // keep the horizontal view on narrow (but still landscape) screens
-    const widen = cam.aspect < 1.6 ? Math.min(1.25, 1.6 / Math.max(cam.aspect, 1)) : 1;
+    // Lenses are chosen for 16:9. Narrower screens keep the width of the view; wide phones share the extra
+    // width between seeing more to the sides and seeing the car larger, or the edges would stretch.
+    const widen =
+      cam.aspect < 1.6 ? Math.min(1.25, 1.6 / Math.max(cam.aspect, 1)) : Math.min(1, Math.sqrt(16 / 9 / cam.aspect));
     cam.fov = Math.min(100, (2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * widen) * 180) / Math.PI);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();

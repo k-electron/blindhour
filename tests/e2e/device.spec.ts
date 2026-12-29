@@ -23,6 +23,33 @@ test('portrait pauses behind the gate and landscape resumes', { tag: '@touch' },
   expect(errors).toEqual([]);
 });
 
+/** 1 when the picture has the shape of the canvas it is shown on; 2 means twice as wide as it should be. */
+const stretch = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.getElementById('view')!.getBoundingClientRect();
+    return box.width / box.height / (window as unknown as DebugWindow).__game.stats().aspect;
+  });
+
+test('the picture is never stretched: title, driving, garage, after turning the phone', { tag: '@touch' }, async ({
+  page,
+}) => {
+  await boot(page);
+  await expect.poll(() => stretch(page)).toBeCloseTo(1, 1);
+  await reachDrive(page);
+  await expect.poll(() => stretch(page)).toBeCloseTo(1, 1);
+  await page.evaluate(() => (window as unknown as DebugWindow).__game.actions.go('garage'));
+  await page.waitForTimeout(1500);
+  await expect.poll(() => stretch(page)).toBeCloseTo(1, 1);
+  await page.evaluate(() => (window as unknown as DebugWindow).__game.actions.go('drive'));
+  await page.waitForTimeout(1500);
+  await expect.poll(() => stretch(page)).toBeCloseTo(1, 1);
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width: height, height: width });
+  await page.waitForTimeout(700);
+  await page.setViewportSize({ width, height: Math.round(height * 0.82) });
+  await expect.poll(() => stretch(page)).toBeCloseTo(1, 1);
+});
+
 async function centre(page: Page, control: string): Promise<{ x: number; y: number }> {
   const target = page.locator(`[data-touch="${control}"]`);
   await expect(target).toBeInViewport();

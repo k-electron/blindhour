@@ -58,7 +58,15 @@ export interface GameRenderer {
   /** Must not allocate per frame. */
   render(frame: RenderFrame): void;
   /** Draw calls / tris / backend for the perf overlay and tests. */
-  stats(): { backend: 'webgpu' | 'webgl2'; calls: number; triangles: number; tier: Tier; pixelRatio: number };
+  stats(): {
+    backend: 'webgpu' | 'webgl2';
+    calls: number;
+    triangles: number;
+    tier: Tier;
+    pixelRatio: number;
+    /** Width over height the lens is drawing for. Anything but the canvas's own shape looks squashed. */
+    aspect: number;
+  };
   dispose(): void;
 }
 

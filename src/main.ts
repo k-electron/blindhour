@@ -49,9 +49,22 @@ async function boot(): Promise<void> {
   await breathe();
   const renderer: GameRenderer = createRenderer();
   await renderer.init(canvas, world, store.settings.value, (p, label) => report(0.15 + p * 0.83, label));
-  const resize = () => renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
-  window.addEventListener('resize', resize);
-  resize();
+  // Measured from the canvas on screen: phones report stale window sizes while turning or going full screen.
+  let shape = '';
+  const fit = () => {
+    const box = document.getElementById('view')!;
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    const now = `${w}x${h}@${dpr}`;
+    if (!w || !h || now === shape) return;
+    shape = now;
+    renderer.resize(w, h, dpr);
+  };
+  window.addEventListener('resize', fit);
+  // Not every change of shape fires an event, so look now and then too.
+  window.setInterval(fit, 500);
+  fit();
 
   const g = new Game({ store, world, renderer, audio, input, save: readSave(localStorage) });
   game = g;

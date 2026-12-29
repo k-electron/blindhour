@@ -271,7 +271,8 @@ class BlindhourRenderer implements GameRenderer {
     const cfg = TIERS[this.tier];
     this.pixelRatio = Math.max(0.5, Math.min(this.dpr, cfg.maxPixelRatio) * this.auto.scale);
     this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.setSize(this.width, this.height, true);
+    // the style sheet sizes the canvas; a size written here would go stale when a phone turns
+    this.renderer.setSize(this.width, this.height, false);
     this.rig.camera.aspect = this.width / this.height;
     this.rig.camera.updateProjectionMatrix();
   }
@@ -469,12 +470,14 @@ class BlindhourRenderer implements GameRenderer {
 
   stats() {
     const info = this.renderer?.info.render;
+    const lens = this.rig?.camera.projectionMatrix.elements;
     return {
       backend: this.webgpu ? ('webgpu' as const) : ('webgl2' as const),
       calls: info?.drawCalls ?? 0,
       triangles: info?.triangles ?? 0,
       tier: this.tier,
       pixelRatio: this.pixelRatio,
+      aspect: lens ? lens[5]! / lens[0]! : 0,
     };
   }
 

@@ -48,7 +48,7 @@ const renderer: GameRenderer = {
   applySettings: noop,
   resize: noop,
   render: noop,
-  stats: () => ({ backend: 'webgpu', calls: 0, triangles: 0, tier: 'low', pixelRatio: 1 }),
+  stats: () => ({ backend: 'webgpu', calls: 0, triangles: 0, tier: 'low', pixelRatio: 1, aspect: 16 / 9 }),
   dispose: noop,
 };
 const audio: GameAudio = {

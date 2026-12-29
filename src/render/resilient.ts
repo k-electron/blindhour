@@ -179,7 +179,7 @@ export class ResilientRenderer implements GameRenderer {
   }
 
   stats(): ReturnType<GameRenderer['stats']> {
-    return this.stage?.stats() ?? { backend: 'webgl2', calls: 0, triangles: 0, tier: 'low', pixelRatio: 1 };
+    return this.stage?.stats() ?? { backend: 'webgl2', calls: 0, triangles: 0, tier: 'low', pixelRatio: 1, aspect: 0 };
   }
 
   dispose(): void {
