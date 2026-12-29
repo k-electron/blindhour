@@ -103,6 +103,8 @@ const touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coa
 export const device = signal<Device>(touchFirst ? 'touch' : 'keyboard');
 /** "ps" switches gamepad glyphs to PlayStation shapes. */
 export const padStyle = signal<'xbox' | 'ps'>('xbox');
+/** Live gamepad stick positions for menus (map pan, garage orbit). Written by game/input. */
+export const sticks = { lx: 0, ly: 0, rx: 0, ry: 0 };
 /** Layout-aware key names (AZERTY etc.), filled by game/input when the browser supports it. */
 export const layoutMap = signal<ReadonlyMap<string, string> | null>(null);
 
