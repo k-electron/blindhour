@@ -14,7 +14,9 @@ export const START_CASH = 2500;
 /** Total banked rep needed to hold `level`. Level 1 is free. */
 export function repForLevel(level: number): number {
   const n = clamp(Math.floor(level), 1, MAX_LEVEL) - 1;
-  return Math.round((200 * n + 30 * n * n) / 50) * 50;
+  // Past level 11 each step grows faster, so the cap arrives in the last chapter and not halfway.
+  const late = Math.max(0, n - 10);
+  return Math.round((200 * n + 30 * n * n + 50 * late * late) / 50) * 50;
 }
 
 export function levelForRep(rep: number): number {

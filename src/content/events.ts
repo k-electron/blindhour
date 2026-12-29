@@ -114,7 +114,7 @@ export const EVENTS: EventDef[] = [
       rep: 140,
       lvl: 1,
       rivals: 3,
-      blurb: 'A straight sprint. Shift up when the light flashes and save nitro for the second half.',
+      blurb: 'Flat and straight. Gears shift themselves, so hold your line and save nitro for the second half.',
       at: [
         [1201, -318],
         [1997, -261],
@@ -137,7 +137,7 @@ export const EVENTS: EventDef[] = [
         [1616, -1167],
         [1412, -886],
       ],
-      targets: [1500, 3000, 5000],
+      targets: [900, 2000, 3500],
     },
     {
       id: 'l-night-market',
@@ -295,7 +295,7 @@ export const EVENTS: EventDef[] = [
       rep: 260,
       lvl: 1,
       rivals: 3,
-      blurb: 'Straight along the water. Shift on the flash and do not look left.',
+      blurb: 'Straight along the water. Gas down, nitro late and do not look left.',
       at: [
         [420, 2390],
         [1280, 2390],
@@ -541,7 +541,7 @@ export const EVENTS: EventDef[] = [
         [-1439, 121],
         [-1556, 701],
       ],
-      targets: [2500, 4500, 7000],
+      targets: [1600, 3000, 5000],
     },
     {
       id: 'w-barnacle',
@@ -972,7 +972,7 @@ export const EVENTS: EventDef[] = [
         [300, 300],
         [-300, 300],
       ],
-      targets: [4000, 7000, 11000],
+      targets: [3000, 5500, 9000],
     },
     {
       id: 'c-every-angle',
