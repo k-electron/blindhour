@@ -15,6 +15,7 @@ Read `docs/ARCHITECTURE.md` before touching code, `docs/DESIGN.md` before touchi
 
 - Pragmatic tests only: behaviour that would hurt a player if it broke. No change detectors, snapshots of constants or tests of the framework.
 - Heavy testing (e2e, playthroughs, screenshots) runs **locally**. GitHub CI only does typecheck, lint, unit and OSV. Render builds only on `main` when shipped files change.
+- Node 26 (`.node-version`). In this container it lives in `/opt/node26/bin`; put it first on PATH.
 - `pnpm check` before every push. `pnpm e2e` before a release.
 - Headless Chrome here has software WebGPU only. It proves correctness, never frame rate. Don't claim fps numbers from it.
 
