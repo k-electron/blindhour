@@ -219,7 +219,7 @@ export function Hud({ event }: { event: EventDef | null }) {
       show('meter', n.meter, bust || evade);
       if (bust || evade) {
         n.meter.classList.toggle('bust', bust);
-        text(n.meter.firstElementChild as HTMLElement, bust ? 'Busted! Keep moving' : 'Escaping');
+        text(n.meter.firstElementChild as HTMLElement, bust ? 'Boxed in! Keep moving' : 'Escaping');
         bar(n.meterFill, bust ? h.busted : h.evade);
       }
 
@@ -275,8 +275,7 @@ export function Hud({ event }: { event: EventDef | null }) {
       const stats = store.save.peek()?.stats;
       const green = chased && !stats?.escapes && !stats?.busts;
       show('hint', n.hint, green);
-      if (green)
-        text(n.hint, h.pursuit === 'search' ? 'Hide until the bar fills' : 'Turn corners to lose them');
+      if (green) text(n.hint, h.pursuit === 'search' ? 'Hide until the bar fills' : 'Turn corners to lose them');
     };
     raf = requestAnimationFrame(tick);
     return () => {

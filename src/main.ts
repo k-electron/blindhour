@@ -72,6 +72,11 @@ async function boot(): Promise<void> {
     if (store.screen.value === 'drive') g.go('pause');
   });
   window.addEventListener('pagehide', () => g.persist());
+  // The picture is gone while the renderer rebuilds: don't let the car drive on blind.
+  window.addEventListener('bh-graphics', () => {
+    g.persist();
+    if (store.screen.value === 'drive') g.go('pause');
+  });
 
   window.addEventListener('bh-sound', (e) => audio.ui((e as CustomEvent<Parameters<typeof audio.ui>[0]>).detail));
 
