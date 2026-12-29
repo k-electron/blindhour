@@ -37,7 +37,7 @@ export interface FeatureInput {
 }
 
 /** Per-district building budgets, so a dense quarter never starves the others. */
-const QUOTA: Record<DistrictId, number> = { crown: 2900, lantern: 900, sump: 1450, saltway: 1450, ridge: 120 };
+const QUOTA: Record<DistrictId, number> = { crown: 2700, lantern: 1350, sump: 1300, saltway: 1500, ridge: 120 };
 const MAX_PROPS = 25000;
 const SIDEWALK = 2.6;
 
@@ -463,10 +463,12 @@ export function buildFeatures(input: FeatureInput): Features {
   ];
   for (const [x0, z0, x1, z1] of yards) {
     let col = 0;
+    const cap = built.sump + 130;
     for (let x = x0 + 9; x < x1 - 6; x += col % 2 ? 2.7 : 13, col++) {
       let k = 0;
       for (let z = z0 + 10; z < z1 - 6; z += k % 3 === 2 ? 23 : 12.6, k++) {
-        if (r() < 0.14) continue;
+        // Containers must not eat the district's whole building budget.
+        if (r() < 0.14 || built.sump >= cap) continue;
         const stack = 1 + ((r() * r() * 3) | 0);
         tryBuild({ x, z, hx: 1.22, hz: 6.1, rot: 0, h: 2.6 * stack, style: 'container' }, 0.05, 3);
       }
@@ -624,7 +626,11 @@ export function buildFeatures(input: FeatureInput): Features {
       }
     }
   };
-  const rank = (e: RoadEdge) => (e.cls === 'arterial' ? 0 : e.cls === 'street' ? 1 : e.cls === 'dock' ? 2 : 3);
+  // The old town fills first, then the big roads, so budgets run out on the back streets.
+  const rank = (e: RoadEdge) => {
+    if (e.district === 'lantern' && e.cls === 'street') return 0;
+    return e.cls === 'arterial' ? 1 : e.cls === 'street' ? 2 : e.cls === 'dock' ? 3 : 4;
+  };
   fill([...edges].sort((a, b) => rank(a) - rank(b) || a.id - b.id));
 
   // ---- block interiors ----

@@ -282,6 +282,10 @@ export function buildNetwork(
         }
       }
       if (!best) continue;
+      // An end that already overshoots the road is joined by the crossing; reaching back would fold it.
+      const inner = end === 0 ? 1 : line.x.length - 2;
+      const ahead = (bp.x - line.x[i]) * (line.x[i] - line.x[inner]) + (bp.z - line.z[i]) * (line.z[i] - line.z[inner]);
+      if (ahead < 0 && bp.d > 0.6) continue;
       best.splits.push({ s: bp.s, x: bp.x, z: bp.z, node: -1 });
       if (bp.d > 0.6) {
         const pts = { x: line.x.slice(), z: line.z.slice(), y: line.y.slice() };
@@ -380,7 +384,11 @@ export function buildNetwork(
     let prev = line.splits[0];
     for (let k = 1; k < line.splits.length; k++) {
       const next = line.splits[k];
-      if (next.node === prev.node && next.s - prev.s < 80) continue;
+      if (next.node === prev.node && next.s - prev.s < 80) {
+        // Two split points swallowed by one junction: the road restarts from the later one.
+        prev = next;
+        continue;
+      }
       const a = prev.node;
       const b = next.node;
       const d: Draft = { a, b, def: line.def, x: [nx[a]], z: [nz[a]], y: [Number.NaN] };
@@ -391,8 +399,16 @@ export function buildNetwork(
         if (s <= prev.s + 0.01) y0 = line.y[i];
         if (s >= next.s - 0.01 && Number.isNaN(y1)) y1 = line.y[i];
         if (s <= prev.s || s >= next.s) continue;
-        if (Math.hypot(line.x[i] - nx[a], line.z[i] - nz[a]) < 7) continue;
-        if (Math.hypot(line.x[i] - nx[b], line.z[i] - nz[b]) < 7) continue;
+        // Junction nodes can sit a few metres off the split point: drop samples behind or beyond them.
+        const j = Math.max(1, i);
+        const tx = line.x[j] - line.x[j - 1];
+        const tz = line.z[j] - line.z[j - 1];
+        const tl = Math.hypot(tx, tz) || 1;
+        const da = Math.hypot(line.x[i] - nx[a], line.z[i] - nz[a]);
+        const db = Math.hypot(line.x[i] - nx[b], line.z[i] - nz[b]);
+        if (da < 7 || db < 7) continue;
+        if (da < 40 && (line.x[i] - nx[a]) * tx + (line.z[i] - nz[a]) * tz < 4 * tl) continue;
+        if (db < 40 && (nx[b] - line.x[i]) * tx + (nz[b] - line.z[i]) * tz < 4 * tl) continue;
         d.x.push(line.x[i]);
         d.z.push(line.z[i]);
         d.y.push(line.y[i]);
@@ -502,6 +518,8 @@ export function buildNetwork(
     drafts = split;
   }
 
+  roundCorners(drafts, nx, nz);
+
   // Compact node ids.
   const remap = new Array<number>(nx.length).fill(-1);
   const nodes: RoadNode[] = [];
@@ -568,6 +586,57 @@ export function buildNetwork(
     n.signal = (d === 'crown' || d === 'lantern') && n.edges.some((e) => edges[e].cls === 'arterial');
   }
   return { nodes, edges, jumps };
+}
+
+/** Where just two road ends meet at an angle, bend both into one drivable curve. */
+function roundCorners(drafts: Draft[], nx: number[], nz: number[]): void {
+  const at = new Map<number, Array<[Draft, 0 | 1]>>();
+  for (const d of drafts) {
+    for (const [node, end] of [
+      [d.a, 0],
+      [d.b, 1],
+    ] as const) {
+      const list = at.get(node);
+      if (list) list.push([d, end]);
+      else at.set(node, [[d, end]]);
+    }
+  }
+  for (const [node, ends] of at) {
+    if (ends.length !== 2 || ends[0][0] === ends[1][0]) continue;
+    // Index of the sample `k` steps in from the node.
+    const idx = ([d, end]: [Draft, 0 | 1], k: number) => (end === 0 ? k : d.x.length - 1 - k);
+    const reach = (p: [Draft, 0 | 1]) => Math.min(Math.round(30 / SPACING), Math.floor((p[0].x.length - 1) * 0.6));
+    const [p, q] = ends;
+    const kp = reach(p);
+    const kq = reach(q);
+    if (kp < 1 || kq < 1) continue;
+    const ax = p[0].x[idx(p, kp)];
+    const az = p[0].z[idx(p, kp)];
+    const bx = q[0].x[idx(q, kq)];
+    const bz = q[0].z[idx(q, kq)];
+    const cx = nx[node];
+    const cz = nz[node];
+    const cos =
+      ((cx - ax) * (bx - cx) + (cz - az) * (bz - cz)) /
+      (Math.hypot(cx - ax, cz - az) * Math.hypot(bx - cx, bz - cz) || 1);
+    if (cos > 0.85) continue;
+    const curve = (t: number) => [
+      (1 - t) * (1 - t) * ax + 2 * t * (1 - t) * cx + t * t * bx,
+      (1 - t) * (1 - t) * az + 2 * t * (1 - t) * cz + t * t * bz,
+    ];
+    for (const [side, k, from] of [
+      [p, kp, 0],
+      [q, kq, 1],
+    ] as const) {
+      for (let i = 0; i < k; i++) {
+        const u = ((k - i) / k) * 0.5;
+        const [x, z] = curve(from === 0 ? u : 1 - u);
+        side[0].x[idx(side, i)] = x;
+        side[0].z[idx(side, i)] = z;
+      }
+    }
+    [nx[node], nz[node]] = curve(0.5);
+  }
 }
 
 const MAX_GRADE: Record<RoadClass, number> = {

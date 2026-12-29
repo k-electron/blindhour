@@ -47,7 +47,7 @@ export function districtAt(x: number, z: number): DistrictId {
   if (wx < -1050) return 'saltway';
   if (wz > 1050) return 'sump';
   if (wx > 820 && wz < -420) return 'lantern';
-  if (wx > 1050) return wz < 250 ? 'lantern' : 'sump';
+  if (wx > 1050) return 'sump';
   return 'crown';
 }
 
