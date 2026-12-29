@@ -15,18 +15,18 @@ updates:
     groups:
       # three.js is 0.x, so its "minor" releases break. Keep it in its own PR.
       three:
-        patterns: ['three', '@types/three']
+        patterns: ["three", "@types/three"]
       minor-and-patch:
-        patterns: ['*']
+        patterns: ["*"]
         update-types: [minor, patch]
     ignore:
       # Must match the browser preinstalled on the development machine.
-      - dependency-name: '@playwright/test'
+      - dependency-name: "@playwright/test"
       - dependency-name: playwright
       - dependency-name: playwright-core
       # Node typings follow .node-version.
-      - dependency-name: '@types/node'
-        update-types: ['version-update:semver-major']
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -38,4 +38,4 @@ updates:
       default-days: 7
     groups:
       actions:
-        patterns: ['*']
+        patterns: ["*"]

@@ -6,10 +6,10 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'public/**'
-      - 'assets-src/**'
+      - "**/*.md"
+      - "docs/**"
+      - "public/**"
+      - "assets-src/**"
       - LICENSE
 
 concurrency:

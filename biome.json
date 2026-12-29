@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!dist", "!public", "!assets-src", "!pnpm-lock.yaml"]
+    "includes": ["**", "!dist", "!public", "!assets-src", "!**/*.md", "!pnpm-lock.yaml"]
   },
   "formatter": {
     "indentStyle": "space",
