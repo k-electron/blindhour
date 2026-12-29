@@ -14,7 +14,7 @@ import type { Route, Wall } from '../contracts/world';
 import { clamp, wrapAngle } from '../core/math';
 import { type Ctx, dist2, placeCar, setMode } from './common';
 import { buildCourse } from './course';
-import type { createRecorder } from './ghost';
+import { type createRecorder, ghostFits } from './ghost';
 import type { Police } from './police';
 import type { Rival, Rivals } from './rivals';
 import { newPose, segmentAt } from './roadnet';
@@ -196,19 +196,12 @@ export function createRace(
 
     let ghostAt = -1;
     const ghost = opts.ghost;
-    if (ghost && ghost.data.length >= 12 && list.length > 0) {
-      const d = ghost.data;
-      const n = d.length;
-      // Only replay a line that was actually driven on this course.
-      project(route, d[1] as number, d[3] as number, -1, proj);
-      const startOk = proj.d2 < 90 * 90;
-      project(route, d[n - 5] as number, d[n - 3] as number, -1, proj);
-      if (startOk && proj.d2 < 90 * 90)
-        ghostAt = Math.max(
-          0,
-          list.findIndex((r) => /pale/i.test(r.name)),
-        );
-    }
+    // Only replay a line that was actually driven on this course.
+    if (ghost && list.length > 0 && ghostFits(route, ghost))
+      ghostAt = Math.max(
+        0,
+        list.findIndex((r) => /pale/i.test(r.name)),
+      );
     for (let k = 0; k < list.length; k++) {
       const r = rivals.list[k] as Rival;
       const cfg = list[k] as EventOpts['rivals'][number];

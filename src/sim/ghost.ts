@@ -1,6 +1,7 @@
 /** Player telemetry at 10 Hz, and playback of a recording as a rival (the Pale Car). */
 
 import type { CarState, GhostTrack } from '../contracts/sim';
+import type { Route } from '../contracts/world';
 import { lerpAngle } from '../core/math';
 
 const HZ = 10;
@@ -69,4 +70,46 @@ export function sampleGhost(track: GhostTrack, t: number, hint: number, out: Gho
   out.speed = at(i, 5) + (at(i + 1, 5) - at(i, 5)) * k;
   out.done = t >= (d[(n - 1) * STRIDE] as number);
   return i;
+}
+
+/**
+ * Whether a recording was driven on this course. Saves outlive course changes, and a ghost is moved
+ * kinematically: one from an old course would drive straight through the buildings. It has to start
+ * and finish where the course does, stay on it and cover it.
+ */
+export function ghostFits(route: Route, track: GhostTrack): boolean {
+  const d = track.data;
+  const n = Math.floor(d.length / STRIDE);
+  if (n < 2) return false;
+  const p = route.pts;
+  const points = route.cum.length;
+  const dist2 = (j: number, i: number) => {
+    const dx = (d[j * STRIDE + 1] as number) - (p[i * 3] as number);
+    const dz = (d[j * STRIDE + 3] as number) - (p[i * 3 + 2] as number);
+    return dx * dx + dz * dz;
+  };
+  if (dist2(0, 0) > 60 * 60 || dist2(n - 1, points - 1) > 80 * 80) return false;
+  // Route samples are 6 m apart and ghost samples 0.1 s: every 5th of one against every 4th of the other.
+  let on = 0;
+  let asked = 0;
+  for (let j = 0; j < n; j += 5) {
+    asked++;
+    for (let i = 0; i < points; i += 4)
+      if (dist2(j, i) < 40 * 40) {
+        on++;
+        break;
+      }
+  }
+  if (on < asked * 0.9) return false;
+  let covered = 0;
+  let marks = 0;
+  for (let i = 0; i < points; i += 12) {
+    marks++;
+    for (let j = 0; j < n; j += 3)
+      if (dist2(j, i) < 45 * 45) {
+        covered++;
+        break;
+      }
+  }
+  return covered >= marks * 0.92;
 }

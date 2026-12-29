@@ -5,6 +5,15 @@ const SPACING = 6;
 const UTURN = 20_000;
 /** A turn this tight (a slip road taken backwards, say) cannot be made at speed. */
 const HAIRPIN = 6000;
+/**
+ * Extra metres a turn at a junction costs, so that a staircase through the grid never beats going
+ * straight on and turning once. A bend in a road that nothing else joins costs nothing.
+ */
+const TURN = 45;
+const BEAR = 25;
+/** A waypoint this close to a junction means the junction: ends of a route are placed more exactly. */
+const VIA_SNAP = 35;
+const END_SNAP = 20;
 
 /** A waypoint: a junction (reachable along any arm) or a position along one edge. */
 interface Snap {
@@ -97,7 +106,9 @@ export function createRouter(nodes: RoadNode[], edges: RoadEdge[], world: Pick<W
     const [ix, iz] = tangent(state, true);
     const [ox, oz] = tangent(next, false);
     const dot = ix * ox + iz * oz;
-    return dot < -0.45 ? HAIRPIN : dot < 0.3 ? 14 : 0;
+    if (dot < -0.45) return HAIRPIN;
+    if (nodes[endNode(state)].edges.length < 3) return 0;
+    return dot < 0.3 ? TURN : dot < 0.77 ? BEAR : 0;
   };
 
   const span = (state: number): Span => {
@@ -316,7 +327,9 @@ export function createRouter(nodes: RoadNode[], edges: RoadEdge[], world: Pick<W
   return function route(points: Array<{ x: number; z: number }>, closed: boolean): Route | null {
     if (points.length < 2) return null;
     const snaps: Snap[] = [];
-    for (const p of points) {
+    for (const [k, p] of points.entries()) {
+      const end = k === 0 || (!closed && k === points.length - 1);
+      const reach = end ? END_SNAP : VIA_SNAP;
       // Waypoints carry no height: snap by distance in plan only (a NaN hint adds no height penalty).
       const r = world.nearestRoad(p.x, p.z, Number.NaN, 2000, hit);
       if (!r) return null;
@@ -324,7 +337,7 @@ export function createRouter(nodes: RoadNode[], edges: RoadEdge[], world: Pick<W
       let node = -1;
       for (const id of [e.a, e.b]) {
         const n = nodes[id];
-        if (n.edges.length > 2 && Math.hypot(n.x - p.x, n.z - p.z) < 20) node = id;
+        if (n.edges.length > 2 && Math.hypot(n.x - p.x, n.z - p.z) < reach) node = id;
       }
       snaps.push({ node, edge: r.edge, s: r.s });
     }
