@@ -35,8 +35,10 @@ import {
   FINISH_INDEX,
   glassMaterial,
   lodMaterial,
+  POLICE_LIVERY,
   paintMaterial,
   strobe,
+  TAXI_LIVERY,
   wheelMaterial,
 } from './materials';
 import type { CarKind, CarLibrary } from './models';
@@ -299,11 +301,16 @@ export class Fleet {
   }
 
   /** Give the player's paint and glass a live environment map. */
-  setHeroEnvironment(map: Texture): void {
+  setHeroEnvironment(map: Texture | null): void {
     for (const m of this.heroMaterials) {
       (m as Material & { envMap: Texture | null }).envMap = map;
       m.needsUpdate = true;
     }
+  }
+
+  /** How strongly the player's paint picks up its own environment map. */
+  setHeroReflection(strength: number): void {
+    for (const m of this.heroMaterials) (m as Material & { envMapIntensity: number }).envMapIntensity = strength;
   }
 
   /** Interpolate every agent's pose. Call before the camera update. */
@@ -381,7 +388,13 @@ export class Fleet {
     a[o + 6] = c.b;
     a[o + 7] = look.tint;
     a[o + 8] = FINISH_INDEX[look.finish] ?? 0;
-    a[o + 9] = look.livery;
+    const kind = (p.agent as Agent).kind;
+    a[o + 9] =
+      kind === 'cop' || kind === 'swat' || kind === 'interceptor'
+        ? POLICE_LIVERY
+        : p.kind.name === 'taxi'
+          ? TAXI_LIVERY
+          : look.livery;
     a[o + 10] = look.spoiler;
     a[o + 11] = look.kit;
     a[o + 12] = car.braking && !this.still ? 1 : 0;
@@ -479,8 +492,8 @@ export class Fleet {
     }
     if (lit && night > 0.05) {
       // road pool ahead of the bumper
-      const len = isPlayer ? 24 : 13;
-      const gain = (isPlayer ? 0.34 : 0.2) * night;
+      const len = isPlayer ? 30 : 14;
+      const gain = (isPlayer ? 0.17 : 0.14) * night;
       L.decal(
         this.groundQuad(p, 0, k.hz + len / 2 - 0.4, isPlayer ? 10 : 7, len, 0.06),
         1,
@@ -538,7 +551,7 @@ export class Fleet {
   private parked(p: CarPose, look: CarLook): void {
     const k = p.kind;
     if (look.underglow) {
-      this.lights.decalHex(this.groundQuad(p, 0, 0, k.hx * 4.6, k.hz * 3.1, 0.02), look.underglow, 1.3, DECAL.box);
+      this.lights.decalHex(this.groundQuad(p, 0, 0, k.hx * 4.6, k.hz * 3.1, 0.02), look.underglow, 0.6, DECAL.box);
     }
     this.compose(this.root, p.x, p.y, p.z, p.heading, 0, 0);
     const fx = Math.sin(p.heading);
@@ -593,7 +606,7 @@ export class Fleet {
       const b = strobe(frame.time, seed, calm, 1);
       l.color.setRGB(r, 0.04, b);
       l.position.set(c.x, c.y + 2.2, c.z);
-      l.intensity = (r + b) * 40;
+      l.intensity = (r + b) * 24;
     }
   }
 

@@ -40,6 +40,8 @@ export class PursuitProps {
   private readonly spikes: MatrixPool;
   private readonly m = new Matrix4();
   private readonly v = new Vector3();
+  private readonly axis = new Vector3();
+  private readonly rel = new Vector3();
   private readonly tmp = new Matrix4();
   private shown = 0;
 
@@ -120,12 +122,12 @@ export class PursuitProps {
     scene.add(this.spikes.mesh);
   }
 
-  update(extras: SceneExtras, lights: CarLights, time: number, dt: number): void {
+  update(extras: SceneExtras, lights: CarLights, time: number, dt: number, eye: Vector3): void {
     const h = extras.helicopter;
     this.shown = damp(this.shown, h?.active ? 1 : 0, 1.5, dt);
     const on = !!h && this.shown > 0.02;
     this.heli.visible = this.cone.visible = on;
-    this.spot.intensity = on ? 900 * this.shown : 0;
+    this.spot.intensity = on ? 48 * this.shown : 0;
     if (on && h) {
       this.heli.position.set(h.x, h.y + (1 - this.shown) * 40 + Math.sin(time * 1.7) * 0.5, h.z);
       this.heli.rotation.set(0.12, h.heading, Math.sin(time * 0.9) * 0.06, 'YXZ');
@@ -136,14 +138,23 @@ export class PursuitProps {
       this.cone.lookAt(h.lightX, h.lightY, h.lightZ);
       const len = Math.hypot(h.lightX - from.x, h.lightY - from.y, h.lightZ - from.z);
       this.cone.scale.set(len * 0.11, len * 0.11, len);
-      this.coneStrength.value = 0.11 * this.shown;
+      // inside the beam every pixel looks through its wall and the whole frame turns to milk
+      this.axis
+        .set(h.lightX, h.lightY, h.lightZ)
+        .sub(from)
+        .divideScalar(len || 1);
+      this.rel.copy(eye).sub(from);
+      const along = this.rel.dot(this.axis);
+      const off = this.rel.addScaledVector(this.axis, -along).length() / Math.max(1, along * 0.11);
+      const outside = along < 0 ? 1 : Math.min(1, Math.max(0, (off - 1) / 1.2));
+      this.coneStrength.value = 0.07 * this.shown * outside;
       this.spot.position.copy(from);
       this.spot.distance = len + 25;
       this.spot.target.position.set(h.lightX, h.lightY, h.lightZ);
       this.spot.target.updateMatrixWorld();
       this.tmp.makeScale(15, 1, 15);
       this.tmp.setPosition(h.lightX, h.lightY + 0.12, h.lightZ);
-      lights.decal(this.tmp, 0.7, 0.8, 1, 0.22 * this.shown, 1);
+      lights.decal(this.tmp, 0.7, 0.8, 1, 0.08 * this.shown, 1);
       const blink = (time * 1.4) % 1 < 0.12 ? 1 : 0;
       lights.glare(h.x, this.heli.position.y + 1.9, h.z, 3, 1, 0.1, 0.1, blink);
       lights.glare(h.x, this.heli.position.y - 1.1, h.z, 2.4, 0.9, 0.95, 1, 0.8 * this.shown);

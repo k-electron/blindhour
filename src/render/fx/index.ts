@@ -57,7 +57,7 @@ export class Fx {
    * Emit and advance. Runs after the fleet has written its instances but before it commits lights,
    * so flames and searchlights share the light batches.
    */
-  update(frame: RenderFrame, fleet: Fleet, world: World, camVel: Vector3): void {
+  update(frame: RenderFrame, fleet: Fleet, world: World, camVel: Vector3, eye: Vector3): void {
     const dt = Math.min(frame.dt, 0.05);
     const player = fleet.player;
     if (!player) return;
@@ -90,7 +90,7 @@ export class Fx {
     this.glow.update(dt);
     this.skids.update(frame.time);
     this.rain.update(frame.time, this.rainAmount, camVel, player.x, player.groundY, player.z);
-    this.pursuit.update(frame.extras, fleet.lights, frame.time, dt);
+    this.pursuit.update(frame.extras, fleet.lights, frame.time, dt, eye);
     this.markers.update(
       frame.time,
       world,
@@ -348,11 +348,11 @@ export class Fx {
         const x = p.x + lx * c + lz * s;
         const z = p.z - lx * s + lz * c;
         const y = p.y + 0.34;
-        const len = 0.8 + rand() * 0.45 + (mine ? 0.15 : 0);
+        const len = 1.25 + rand() * 0.6 + (mine ? 0.2 : 0);
         this.q.setFromAxisAngle(this.v.set(0, 1, 0), p.heading);
-        this.m.compose(this.v.set(x, y, z), this.q, this.s.set(0.12, 0.12, len));
+        this.m.compose(this.v.set(x, y, z), this.q, this.s.set(0.15, 0.15, len));
         this.debris.flame(this.m);
-        this.lights.glare(x - s * 0.15, y, z - c * 0.15, 0.9, 0.45, 0.55, 1, 0.75);
+        this.lights.glare(x - s * 0.1, y, z - c * 0.1, 0.45, 0.45, 0.55, 1, 0.45);
       }
       this.m2.makeRotationY(p.heading);
       this.v.set(p.x - s * (k.hz + 1.4), p.groundY + 0.08, p.z - c * (k.hz + 1.4));

@@ -120,7 +120,7 @@ export class Markers {
         .mul(0.35)
         .add(0.65),
     );
-    this.bars = new MatrixPool(barGeo, gm, 24, [['iCol', 4]]);
+    this.bars = new MatrixPool(barGeo, gm, 96, [['iCol', 4]]);
 
     const am = additive();
     am.colorNode = col().xyz;
@@ -186,7 +186,23 @@ export class Markers {
       this.put(this.bars, x, y + 2.6, z, 0, c.heading, 0.22, 5.2, 0.22, hex, alpha);
       this.beacon(x, y, z, hex, 0.35, alpha * 0.35);
     }
-    this.put(this.bars, c.x, c.y + 5.3, c.z, 0, c.heading, hw * 2, 0.16, 0.16, hex, alpha);
+    // two chords and the struts between them: an arch, not a stray wire
+    this.put(this.bars, c.x, c.y + 5.35, c.z, 0, c.heading, hw * 2, 0.34, 0.2, hex, alpha);
+    this.put(this.bars, c.x, c.y + 4.55, c.z, 0, c.heading, hw * 2, 0.1, 0.12, hex, alpha * 0.7);
+    for (let i = -3; i <= 3; i++) {
+      const d = (i / 3.5) * hw;
+      this.put(this.bars, c.x + rx * d, c.y + 4.95, c.z + rz * d, 0, c.heading, 0.09, 0.8, 0.09, hex, alpha * 0.7);
+    }
+    // the line on the road, in dashes that follow the camber
+    const dashes = 11;
+    const step = (hw * 2) / dashes;
+    for (let i = 0; i < dashes; i++) {
+      const d = -hw + step * (i + 0.5);
+      const x = c.x + rx * d;
+      const z = c.z + rz * d;
+      const y = this.groundAt(world, x, z, c.y + 2);
+      this.put(this.bars, x, y + 0.07, z, 0, c.heading, step * 0.72, 0.02, 0.85, hex, alpha * 0.75);
+    }
   }
 
   /** Chevrons along a polyline: stride 3 (route) or 2 (gps). Colour warns when the bend ahead needs braking. */

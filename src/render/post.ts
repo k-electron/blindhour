@@ -38,6 +38,8 @@ export function gradeUniforms() {
     center: uniform(new Vector2(0.5, 0.5)),
     lens: uniform(0),
     time: uniform(0),
+    /** 1 is black: covers the frames where a jump across town is still being built. */
+    fade: uniform(0),
     shadow: uniform(new Vector3(1, 1, 1)),
     high: uniform(new Vector3(1, 1, 1)),
     lift: uniform(new Vector3(0, 0, 0)),
@@ -120,7 +122,7 @@ export class Post {
       const n = hash(screenCoordinate.x.add(screenCoordinate.y.mul(2048)).add(floor(g.time.mul(24)).mul(7919)));
       out = out.add(n.sub(0.5).mul(g.grain));
     }
-    const finalColour = vec4(out, 1);
+    const finalColour = vec4(out.mul(float(1).sub(g.fade)), 1);
 
     const pipeline = new RenderPipeline(renderer);
     pipeline.outputColorTransform = false;

@@ -17,6 +17,8 @@ import { noiseTexture, puffTexture } from './textures';
 import { clamp, damp, smooth } from './util';
 
 const ORDER: readonly Tier[] = ['low', 'medium', 'high', 'ultra'];
+/** Metres in one frame that can only be a teleport. */
+const JUMP = 150;
 
 type SceneFog = Scene & { fogNode: City['fogNode'] | null };
 
@@ -27,8 +29,9 @@ const LOOK = {
     high: [1.03, 1.0, 0.97],
     lift: [0.002, 0.0015, 0.005],
     saturation: 1.04,
-    bloom: [0.26, 0.2, 1.15],
+    bloom: [0.3, 0.25, 1.2],
     night: 1,
+    reflect: 1.2,
   },
   blindhour: {
     exposure: 1.15,
@@ -38,6 +41,7 @@ const LOOK = {
     saturation: 1.08,
     bloom: [0.55, 0.3, 0.95],
     night: 1,
+    reflect: 1.35,
   },
   dusk: {
     exposure: 1.0,
@@ -47,6 +51,7 @@ const LOOK = {
     saturation: 1.1,
     bloom: [0.34, 0.3, 1.25],
     night: 0.55,
+    reflect: 2.1,
   },
   dawn: {
     exposure: 1.0,
@@ -56,6 +61,7 @@ const LOOK = {
     saturation: 1.02,
     bloom: [0.3, 0.3, 1.3],
     night: 0.3,
+    reflect: 1.8,
   },
 } as const;
 
@@ -82,9 +88,15 @@ class BlindhourRenderer implements GameRenderer {
   private pixelRatio = 1;
   private hitFlash = 0;
   private streamed = false;
+  /** Where the player was last frame outdoors; NaN until the first one. */
+  private lastX = Number.NaN;
+  private lastZ = Number.NaN;
+  /** A fade over a jump across town: black until the near streets are built. */
+  private cover: { since: number; ready: boolean; drawn: boolean; revealAt: number } | null = null;
   private garage!: Garage;
   private probe: Probe | null = null;
   private probeApplied = false;
+  private probeTurn = false;
   private readonly fxGroup = new Group();
   private inShowroom = false;
   private cityFog: SceneFog['fogNode'] | null = null;
@@ -164,7 +176,7 @@ class BlindhourRenderer implements GameRenderer {
     this.cityFog = (this.scene as SceneFog).fogNode;
     this.garage = new Garage(renderer, noise, cfg.mirror);
     this.scene.add(this.garage.group);
-    if (cfg.reflections) this.probe = new Probe(renderer, cfg.reflections);
+    if (cfg.reflections) this.probe = new Probe(renderer, cfg.reflections, this.rig.camera.far);
 
     onProgress(0.9, 'Tuning the lights');
     this.post = new Post(renderer, this.scene, this.rig.camera, cfg, this.grade, settings.motionBlur);
@@ -195,6 +207,8 @@ class BlindhourRenderer implements GameRenderer {
     g.saturation.value = look.saturation * (!this.inShowroom && this.weather === 'fog' ? 0.9 : 1);
     this.post.setBloom(look.bloom[0] * (clear ? 1 : 1.18), look.bloom[1], look.bloom[2]);
     this.fleet.uniforms.night.value = look.night;
+    this.fleet.setHeroReflection(look.reflect);
+    this.scene.environmentIntensity = this.inShowroom ? 1.3 : 1;
   }
 
   private setShowroom(on: boolean): void {
@@ -206,6 +220,14 @@ class BlindhourRenderer implements GameRenderer {
     this.scene.environment = on ? this.garage.environment : this.city.environment;
     if (!on) this.rig.camera.clearViewOffset();
     this.rig.reset();
+    // in the showroom the paint mirrors the studio's softboxes, outdoors the live probe
+    if (this.probe && this.probeApplied) {
+      this.probeApplied = false;
+      this.probe.invalidate();
+      this.fleet.setHeroEnvironment(null);
+    }
+    this.cover = null;
+    this.grade.fade.value = 0;
     this.applyLook();
   }
 
@@ -302,6 +324,10 @@ class BlindhourRenderer implements GameRenderer {
     const player = fleet.player;
     if (!player) return;
     this.handleEvents(frame);
+    const outdoors = frame.camera.mode !== 'garage' && frame.camera.mode !== 'title';
+    if (outdoors && this.jumped(player)) this.startCover(player);
+    // already black on screen: leave the machine to the city builder
+    if (outdoors && this.cover?.drawn && !this.uncover()) return;
 
     const camera = this.rig.camera;
     const mode = frame.camera.mode;
@@ -337,11 +363,53 @@ class BlindhourRenderer implements GameRenderer {
     this.frustum.setFromProjectionMatrix(this.viewProj, camera.coordinateSystem);
     fleet.uniforms.wet.value = damp(fleet.uniforms.wet.value, showroom ? 0.3 : this.fx.rainAmount, 1, dt);
     fleet.draw(frame, this.frustum, camera.position, lod, night, hazy, showroom);
-    if (!showroom) this.fx.update(frame, fleet, this.world, this.camVel);
+    if (!showroom) this.fx.update(frame, fleet, this.world, this.camVel, camera.position);
     fleet.lights.commit();
     this.reflect(player);
     this.updatePost(frame, player, dt);
     this.post.render();
+    if (this.cover) this.cover.drawn = true;
+  }
+
+  private jumped(player: CarPose): boolean {
+    const far = !(Math.hypot(player.x - this.lastX, player.z - this.lastZ) <= JUMP);
+    this.lastX = player.x;
+    this.lastZ = player.z;
+    return far;
+  }
+
+  private startCover(player: CarPose): void {
+    const cover = { since: performance.now(), ready: false, drawn: false, revealAt: 0 };
+    this.cover = cover;
+    this.grade.fade.value = 1;
+    this.rig.reset();
+    this.probe?.invalidate();
+    const done = () => {
+      cover.ready = true;
+    };
+    this.city
+      // the nearest chunks are built first, so half way is everything within sight of the road
+      .preload(player.x, player.z, (p) => {
+        if (p >= 0.5) done();
+      })
+      .then(done, (e) => {
+        done();
+        if (!this.disposed) console.error(e);
+      });
+  }
+
+  /** Advance the fade back in. False while the screen should stay black. */
+  private uncover(): boolean {
+    const cover = this.cover!;
+    const now = performance.now();
+    if (!cover.revealAt) {
+      if (!cover.ready && now - cover.since < 1500) return false;
+      cover.revealAt = now;
+    }
+    const left = 1 - (now - cover.revealAt) / 350;
+    this.grade.fade.value = Math.max(0, left);
+    if (left <= 0) this.cover = null;
+    return true;
   }
 
   private stream(player: CarPose): void {
@@ -355,13 +423,17 @@ class BlindhourRenderer implements GameRenderer {
 
   private reflect(player: CarPose): void {
     const probe = this.probe;
-    if (!probe) return;
+    if (!probe || this.inShowroom) return;
+    this.probeTurn = !this.probeTurn;
+    // every other frame is plenty for a reflection, once it exists
+    if (probe.ready && this.probeTurn) return;
     this.fleet.setHeroVisible(false);
     this.v.set(player.x, player.y + 1, player.z);
-    // the first call fills all six faces so the paint never starts black
-    for (let i = probe.ready ? 5 : 0; i < 6; i++) probe.step(this.renderer, this.scene, this.v);
+    // never more than one face a frame: a face is a whole extra view of the city
+    probe.step(this.renderer, this.scene, this.v);
     this.fleet.setHeroVisible(true);
-    if (!this.probeApplied) {
+    // until all six have been seen the paint keeps the sky environment
+    if (probe.ready && !this.probeApplied) {
       this.probeApplied = true;
       this.fleet.setHeroEnvironment(probe.target.texture);
     }

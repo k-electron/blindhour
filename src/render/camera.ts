@@ -131,13 +131,13 @@ export class CameraRig {
       const s = Math.sin(p.heading);
       const c = Math.cos(p.heading);
       const fwd = hood ? p.kind.hz * 0.34 : p.kind.hz + 0.12;
-      const h = hood ? p.kind.height * 0.84 + 0.12 : 0.52;
+      const h = hood ? p.kind.height * 0.84 + 0.2 : 0.52;
       const z = back ? -fwd - (hood ? 0.4 : 0) : fwd;
       this.pos.set(p.x + s * z, p.y + h + this.dip * 0.25 - p.pitch * z, p.z + c * z);
       const dir = back ? -1 : 1;
       this.target.set(
         this.pos.x + s * 12 * dir,
-        this.pos.y - p.pitch * 12 * dir - (hood ? 0.75 : 0.15),
+        this.pos.y - p.pitch * 12 * dir - (hood ? 0.62 : 0.15),
         this.pos.z + c * 12 * dir,
       );
       fov = (hood ? 70 : 76) + 16 * smooth(8, 85, speed) + (car.nitroOn ? 6 : 0);

@@ -15,11 +15,18 @@ export class Probe {
   /** True once every face has been drawn at least once. */
   ready = false;
 
-  constructor(renderer: WebGPURenderer, size: number) {
+  constructor(renderer: WebGPURenderer, size: number, far: number) {
     this.target = new CubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: false });
-    this.cube = new CubeCamera(0.4, 700, this.target);
+    // the sky dome sits near the main camera's far plane: see that far or the paint reflects black
+    this.cube = new CubeCamera(0.4, far, this.target);
     this.cube.coordinateSystem = renderer.coordinateSystem;
     this.cube.updateCoordinateSystem();
+  }
+
+  /** Forget what was seen: not ready again until every face has been redrawn. */
+  invalidate(): void {
+    this.ready = false;
+    this.face = 0;
   }
 
   /** Draw one face from `at`. The caller hides the car itself first. */

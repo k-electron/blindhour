@@ -78,7 +78,7 @@ function decalMaterial(): MeshBasicNodeMaterial {
   const lobes = smoothstep(float(1), float(0.15), side).mul(
     float(1).add(smoothstep(float(0.5), float(0.1), abs(side.sub(0.42))).mul(0.35)),
   );
-  const pool = lobes.mul(smoothstep(float(0.02), float(0.24), t)).mul(float(1).sub(t).pow(1.7));
+  const pool = lobes.mul(smoothstep(float(0.02), float(0.4), t)).mul(float(1).sub(t).pow(1.3));
   const a = ring
     .mul(step(shape, float(0.5)))
     .add(radial.mul(step(abs(shape.sub(1)), float(0.5))))

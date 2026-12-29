@@ -3,7 +3,18 @@
  * concrete floor, far above the city so nothing else is in view.
  */
 
-import { float, mix, positionWorld, reflector, smoothstep, texture, vec3 } from 'three/tsl';
+import {
+  float,
+  length,
+  lights,
+  mix,
+  positionLocal,
+  positionWorld,
+  reflector,
+  smoothstep,
+  texture,
+  vec3,
+} from 'three/tsl';
 import {
   BackSide,
   BoxGeometry,
@@ -92,17 +103,23 @@ export class Garage {
     floorMat.colorNode = vec3(0.022, 0.021, 0.027)
       .mul(fine.mul(0.9).add(0.55))
       .mul(float(1).sub(puddle.mul(0.45)));
-    // no smoother than this: the direct lights would turn into blinding pinpoints
-    floorMat.roughnessNode = mix(float(0.55).add(fine.mul(0.2)), float(0.24), puddle);
+    floorMat.roughnessNode = mix(float(0.55).add(fine.mul(0.2)), float(0.09), puddle);
     floorMat.metalnessNode = float(0.1);
+    // a faked pool of light under the car: real direct lights would mirror straight into the lens
+    const pool = smoothstep(float(9), float(0), length(positionLocal.xy)).pow(1.6);
+    let emissive = vec3(0.012, 0.012, 0.022).mul(pool).mul(fine.add(0.5));
     if (mirror) {
-      const reflection = reflector({ resolutionScale: 0.5 });
+      const reflection = reflector({ resolutionScale: 0.5, generateMipmaps: true });
       reflection.target.rotateX(-Math.PI / 2);
       group.add(reflection.target);
-      reflection.uvNode = reflection.uvNode!.add(texture(noise, positionWorld.xz.mul(0.35)).yw.sub(0.5).mul(0.02));
-      floorMat.emissiveNode = reflection.rgb.mul(mix(float(0.05), float(0.34), puddle));
+      reflection.uvNode = reflection.uvNode!.add(texture(noise, positionWorld.xz.mul(0.35)).yw.sub(0.5).mul(0.005));
+      // capped, or the ceiling tubes come back as thick white stripes
+      // blurred by the mip chain: sharp only in the puddles, so the tubes never read as painted stripes
+      const soft = reflection.level(mix(float(4.5), float(2.4), puddle)).rgb.min(vec3(0.42));
+      emissive = emissive.add(soft.mul(mix(float(0.05), float(0.14), puddle)));
       this.disposables.push(reflection.reflector);
     }
+    floorMat.emissiveNode = emissive;
     const floor = new Mesh(new CircleGeometry(17, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
     add(floor, false);
@@ -168,26 +185,36 @@ export class Garage {
     group.add(mark);
     envScene.add(mark.clone());
 
-    const key = new DirectionalLight(0xffe2c0, 1.15);
-    key.position.set(5, 7, 4);
-    const rim = new DirectionalLight(0x4fd8ff, 1.3);
-    rim.position.set(-6, 3, -5);
-    const fill = new HemisphereLight(0x3b3c66, 0x150e08, 0.55);
+    const key = new DirectionalLight(0xffe2c0, 0.8);
+    key.position.set(2, 9, 1);
+    const rim = new DirectionalLight(0x4fd8ff, 0.7);
+    rim.position.set(-4, 8, -3);
+    const fill = new HemisphereLight(0x3b3c66, 0x3a2a1c, 1.3);
     group.add(key, key.target, rim, rim.target, fill);
+    floorMat.lightsNode = lights([fill]);
+    wall.lightsNode = lights([fill]);
+    // at a grazing angle the floor would mirror the softboxes meant for the paint into a white sheet
+    floorMat.envNode = vec3(0.006, 0.006, 0.012);
+    wall.envNode = vec3(0.004, 0.004, 0.008);
 
-    // large dim cards only the reflections see: they give the paint its form
-    for (const [x, y, z, w, h, hex, power] of [
-      [-9, 3.2, 2, 0.2, 2.6, 0x8c7bff, 0.55],
-      [9, 2.4, -3, 0.2, 1.8, 0xffa050, 0.6],
-      [0, 3, 10, 12, 1.2, 0x9fb4ff, 0.4],
-    ]) {
-      const card = box(w, h, 7, x, y, z, glow(new Color(hex), power));
-      if (w > 1) card.scale.z = 0.03;
+    // softboxes only the reflections see, placed round the car like a photo studio: long ones
+    // overhead draw the highlight down the body, tall ones at the sides show the paint colour
+    const softbox = (w: number, h: number, x: number, y: number, z: number, hex: number, power: number) => {
+      const card = new Mesh(new BoxGeometry(w, h, 0.05), glow(new Color(hex), power));
+      card.position.set(x, y, z);
+      card.lookAt(0, 0.8, 0);
       envScene.add(card);
       this.disposables.push(card.geometry, card.material as MeshBasicNodeMaterial);
-    }
+    };
+    softbox(3, 9, 0, 6, 0.5, 0xf2f5ff, 3.2);
+    softbox(1.1, 9, -4.5, 4.2, 0, 0xcfe4ff, 2.6);
+    softbox(1.1, 9, 4.5, 4.2, 0, 0xffe6c8, 2.6);
+    softbox(8, 1.6, 7, 2.2, 6, 0xfff0dc, 1.3);
+    softbox(8, 1.6, -7, 2.0, -6, 0x8fe0ff, 1.1);
+    softbox(7, 1.2, -8, 1.6, 5, 0xa897ff, 0.8);
+    softbox(7, 1.2, 8, 1.6, -5, 0xffa862, 0.8);
     const pmrem = new PMREMGenerator(renderer);
-    const target = pmrem.fromScene(envScene, 0.015, 0.1, 60);
+    const target = pmrem.fromScene(envScene, 0.015, 0.1, 60, { position: new Vector3(0, 0.9, 0) });
     this.environment = target.texture;
     this.disposables.push(target, pmrem);
   }

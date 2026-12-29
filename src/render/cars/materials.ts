@@ -17,6 +17,7 @@ import {
   hash,
   int,
   mix,
+  normalGeometry,
   normalView,
   positionGeometry,
   positionLocal,
@@ -33,6 +34,7 @@ import {
   vec3,
 } from 'three/tsl';
 import {
+  CanvasTexture,
   type DataTexture,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
@@ -58,6 +60,82 @@ export type CarUniforms = ReturnType<typeof carUniforms>;
 
 export const FINISH_INDEX = { gloss: 0, metallic: 1, matte: 2, pearl: 3, chrome: 4 } as const;
 export const LIVERY_COUNT = 8;
+/** Liveries only the renderer hands out; players cannot pick them. */
+export const POLICE_LIVERY = 9;
+export const TAXI_LIVERY = 10;
+
+let lettering: CanvasTexture | null = null;
+/** Top half: the force's name. Bottom half: digits 0-9 for the unit numbers. */
+function letters(): CanvasTexture {
+  if (lettering) return lettering;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = 'italic 900 54px "Arial Narrow", "Barlow Condensed", Arial, sans-serif';
+  g.fillText('NIGHT DIVISION', 256, 34, 496);
+  g.font = '900 62px "Arial Narrow", "Barlow Condensed", Arial, sans-serif';
+  for (let d = 0; d < 10; d++) g.fillText(String(d), d * 51.2 + 25.6, 98, 46);
+  lettering = new CanvasTexture(c);
+  lettering.anisotropy = 4;
+  return lettering;
+}
+
+const inside = (v: N) => step(float(0), v).mul(step(v, float(1)));
+
+/** Patrol black-and-white and cab checkers, painted over whatever the livery slot says. */
+function markings(col: N3, livery: N): N3 {
+  const n = carN().xyz;
+  const x = abs(n.x);
+  const y = n.y;
+  const z = n.z;
+  const map = letters();
+  const flank = step(float(0.6), x);
+
+  // patrol: white doors and roof on black
+  const doors = step(abs(z.add(0.06)), float(0.36))
+    .mul(step(float(0.2), y))
+    .mul(step(y, float(0.63)))
+    .mul(flank);
+  const roof = step(float(0.82), y)
+    .mul(step(float(0.55), normalGeometry.y))
+    .mul(step(abs(z.add(0.2)), float(0.4)));
+  let police: N3 = mix(col, vec3(0.78, 0.8, 0.83), doors.add(roof).saturate());
+  // the name reads front to back on the left side and back to front on the right
+  const tu = float(0.5).sub(n.x.sign().mul(z.add(0.06)).div(0.66));
+  const tv = y.sub(0.4).div(0.15);
+  const name = texture(map, vec2(tu, tv.mul(0.5).add(0.5)))
+    .x.mul(inside(tu))
+    .mul(inside(tv))
+    .mul(flank);
+  // unit number on the roof, upright when seen from behind
+  const nu = float(0.5).add(n.x.div(0.95));
+  const nv = float(-0.16).sub(z).div(0.32);
+  const unit = floor(iB().z.mul(89)).add(10);
+  const cell = nu.mul(2);
+  const digit = select(cell.lessThan(1), floor(unit.div(10)), unit.sub(floor(unit.div(10)).mul(10)));
+  const du = digit.add(fract(cell)).div(10);
+  const number = texture(map, vec2(du, nv.mul(0.5)))
+    .x.mul(inside(nu))
+    .mul(inside(nv))
+    .mul(roof);
+  police = mix(police, vec3(0.008, 0.01, 0.018), name.add(number).saturate());
+
+  // cab: a checker band under the windows
+  const band = step(float(0.43), y)
+    .mul(step(y, float(0.55)))
+    .mul(flank);
+  const square = floor(positionGeometry.z.div(0.12)).add(floor(y.sub(0.43).div(0.06)));
+  const checker = fract(square.mul(0.5)).mul(2).step(0.5);
+  const cab = mix(col, mix(vec3(0.85, 0.84, 0.8), vec3(0.01, 0.01, 0.012), checker), band);
+
+  return mix(mix(col, police, is(livery, POLICE_LIVERY)), cab, is(livery, TAXI_LIVERY));
+}
 
 const carN = () => attribute('carN', 'vec4');
 const iPaint = () => attribute('iPaint', 'vec4');
@@ -166,6 +244,7 @@ function paintNodes(u: CarUniforms, noise: DataTexture) {
   const table = row(FINISHES, 'vec4', fin);
   const m = liveryMask(iA().y);
   let col: N3 = mix(iPaint().xyz, iAccent().xyz, m);
+  col = markings(col, iA().y);
   // chrome is mostly mirror with a tint
   col = mix(col, mix(vec3(0.82, 0.84, 0.86), col, 0.55), is(fin, 4));
   // pearl: hue rotates at grazing angles
@@ -173,20 +252,21 @@ function paintNodes(u: CarUniforms, noise: DataTexture) {
   const fres = float(1).sub(facing).pow(2);
   col = mix(col, col.zxy.mul(1.3).add(0.05), fres.mul(is(fin, 3)).saturate());
   // metallic flake, faded out with distance to avoid sparkle aliasing
-  const near = smoothstep(float(16), float(5), positionView.z.negate());
+  // close enough to resolve the flakes, or they crawl like sandpaper
+  const near = smoothstep(float(7), float(2.5), positionView.z.negate());
   const cell = floor(positionGeometry.mul(170));
   const spark = hash(cell.x.add(cell.y.mul(57)).add(cell.z.mul(113)).add(5000))
     .sub(0.5)
     .mul(table.w)
     .mul(near);
-  col = col.mul(float(1).add(spark.mul(0.9)));
+  col = col.mul(float(1).add(spark.mul(0.22)));
   // road grime low on the body, a little more behind the wheels
   const blot = texture(noise, positionGeometry.zy.mul(0.55)).x;
   const grime = smoothstep(float(0.4), float(0.1), n.y).mul(blot.mul(0.9)).saturate();
   col = mix(col, vec3(0.05, 0.042, 0.035), grime.mul(0.55));
   const rough = table.x
     .add(grime.mul(0.4))
-    .add(spark.mul(0.25))
+    .add(spark.mul(0.06))
     .mul(float(1).sub(u.wet.mul(0.22)))
     .max(0.04);
   const metal = table.y.mul(float(1).sub(grime.mul(0.5)));
