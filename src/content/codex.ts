@@ -175,6 +175,12 @@ export const CODEX: CodexEntry[] = [
     'How events work',
     'Drive to an event marker and press [[key:interact]], or pick it from the map. A card explains the goal in one sentence before you start.\n\nDuring a race, follow the route line and the checkpoints. You can **restart** or **quit** from the pause menu at any time. Missed a checkpoint? Turn back, or use back on road.',
   ),
+  entry(
+    'events',
+    'race-signs',
+    'Race signs',
+    'You never need to know the city to race in it. Everything on the course points the way.\n\n- **The lit lane** is the course. Stay in it. **Blue** means keep going, **amber** means slow down, **red** means brake now.\n- **Arrow boards** stand on the outside of a corner and point the way it turns.\n- **Striped barricades** close the side roads. You cannot drive through them, and neither can your rivals. The police can.\n- **The arrow at the top of the screen** shows the next corner and how far away it is.\n- **The checkered banner** is the finish.\n\nIf you end up off the course, press [[key:reset]] to be put back on it.\n\nEscape and Outlaw events have no course. Go wherever you like.',
+  ),
   entry('events', 'sprint', 'Sprint', 'A race from one place to another. First to the finish wins.'),
   entry(
     'events',

@@ -62,6 +62,15 @@ Seen speeding or racing → chase. Break line of sight → **search** (stay out 
 
 circuit · sprint · drag · drift · time attack · speedtrap · knockout · escape · outlaw (wreck cops before time runs out) · touge (1v1 canyon) · delivery (don't crash) · duel (Keeper boss, multi-stage).
 
+## Race routes
+
+- A route reads as one intention: a loop, a run across town, a climb. It never crosses itself, reuses a road, circles a block or doubles back. `tests/unit` checks this for every event.
+- It starts and finishes on a straight. Bosses and long races get the memorable corners; the first races get almost none.
+- The driver never needs the minimap. A lit lane marks the course (cyan, then amber and red to brake), boards show each corner, barricades close every side road, and the HUD counts down to the next turn.
+- Barricades are solid for the player and rivals. Police and traffic pass through.
+- Escape and Outlaw have no course: go anywhere.
+- Long Way Home, its night version and the final race share one route, because the Pale Car drives the player's own recording.
+
 ## Help for newcomers
 
 Guided first 10 minutes, advisor (Bash on the radio) that notices what you struggle with, one tip at a time, and a searchable **Codex**. Every icon and term is explained there.
