@@ -594,7 +594,7 @@ DESIGNS['hyper'] = dict(
     df=0.56, dr=0.2, nf=2.5, nr=5.0,
     flare_f=0.012, flare_r=0.02,
     dents=[
-        dict(poly=[(-0.95, 0.3), (0.55, 0.4), (0.75, 0.56), (-0.2, 0.66), (-0.95, 0.72)], depth=0.12, soft=0.1),
+        dict(poly=[(-0.95, 0.34), (0.3, 0.42), (0.45, 0.54), (-0.2, 0.66), (-0.95, 0.72)], depth=0.085, soft=0.14),
         dict(poly=[(-2.2, 0.3), (-1.85, 0.3), (-1.9, 0.62), (-2.2, 0.62)], depth=0.05, soft=0.05),
     ],
     humps=[
@@ -645,4 +645,3 @@ DESIGNS['hyper'] = dict(
 )
 
 PLAYER = ['hatch', 'coupe', 'coupe2', 'sedan', 'muscle', 'muscle2', 'super', 'super2', 'hyper']
-TRAFFIC = ['taxi', 'van', 'suv', 'truck', 'bus', 'wagon', 'police', 'policesuv']

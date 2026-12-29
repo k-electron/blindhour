@@ -16,9 +16,10 @@ sys.dont_write_bytecode = True
 
 import numpy as np
 
+import traffic  # noqa: F401  (adds its bodies to DESIGNS)
 import wheels
 from builder import Car
-from designs import DESIGNS, PLAYER, TRAFFIC
+from designs import DESIGNS, PLAYER
 from geom import weld
 from glb import Glb
 
@@ -96,7 +97,7 @@ def write_car(name, raw):
     lod = car.build()
     mesh = car.mesh
     w = d['wheels']
-    if target:
+    if target and not d.get('nofit'):
         lod, w = fit(car, lod, w, target)
     every = np.vstack([mesh.merged(n, m)[0] for n, m in mesh.keys() if not n.startswith(('spoiler', 'kit'))])
     lo, hi = every.min(axis=0), every.max(axis=0)

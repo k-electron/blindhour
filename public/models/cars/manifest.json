@@ -44,7 +44,7 @@
    "zMin": -2.033,
    "zMax": 2.02,
    "triangles": {
-    "lod0": 22346,
+    "lod0": 22342,
     "addons": 3278,
     "lod1": 2768
    },
@@ -62,7 +62,7 @@
    "zMin": -2.245,
    "zMax": 2.24,
    "triangles": {
-    "lod0": 24288,
+    "lod0": 24286,
     "addons": 3278,
     "lod1": 2800
    },
@@ -80,7 +80,7 @@
    "zMin": -2.24,
    "zMax": 2.24,
    "triangles": {
-    "lod0": 21624,
+    "lod0": 21622,
     "addons": 3278,
     "lod1": 2612
    },
@@ -152,7 +152,7 @@
    "zMin": -2.432,
    "zMax": 2.42,
    "triangles": {
-    "lod0": 23028,
+    "lod0": 23024,
     "addons": 3278,
     "lod1": 2776
    },
@@ -178,8 +178,8 @@
   },
   "hyper": {
    "length": 4.64,
-   "width": 2.12,
-   "bodyWidth": 2.12,
+   "width": 2.121,
+   "bodyWidth": 2.121,
    "height": 1.12,
    "wheelBase": 2.72,
    "track": 1.7,
@@ -188,11 +188,155 @@
    "zMin": -2.32,
    "zMax": 2.32,
    "triangles": {
-    "lod0": 22380,
+    "lod0": 22534,
     "addons": 3278,
-    "lod1": 3092
+    "lod1": 2760
    },
    "kind": "player"
+  },
+  "police": {
+   "length": 4.987,
+   "width": 2.177,
+   "bodyWidth": 2.177,
+   "height": 1.663,
+   "wheelBase": 2.82,
+   "track": 1.6,
+   "wheelRadius": 0.33,
+   "wheelWidth": 0.24,
+   "zMin": -2.434,
+   "zMax": 2.553,
+   "triangles": {
+    "lod0": 9062,
+    "addons": 0,
+    "lod1": 2388
+   },
+   "kind": "traffic"
+  },
+  "wagon": {
+   "length": 4.814,
+   "width": 2.153,
+   "bodyWidth": 2.153,
+   "height": 1.533,
+   "wheelBase": 2.8,
+   "track": 1.58,
+   "wheelRadius": 0.32,
+   "wheelWidth": 0.225,
+   "zMin": -2.414,
+   "zMax": 2.4,
+   "triangles": {
+    "lod0": 8248,
+    "addons": 0,
+    "lod1": 2272
+   },
+   "kind": "traffic"
+  },
+  "taxi": {
+   "length": 4.814,
+   "width": 2.182,
+   "bodyWidth": 2.182,
+   "height": 1.71,
+   "wheelBase": 2.8,
+   "track": 1.58,
+   "wheelRadius": 0.32,
+   "wheelWidth": 0.22,
+   "zMin": -2.414,
+   "zMax": 2.4,
+   "triangles": {
+    "lod0": 8802,
+    "addons": 0,
+    "lod1": 2246
+   },
+   "kind": "traffic"
+  },
+  "suv": {
+   "length": 4.69,
+   "width": 2.28,
+   "bodyWidth": 2.28,
+   "height": 1.831,
+   "wheelBase": 2.78,
+   "track": 1.64,
+   "wheelRadius": 0.37,
+   "wheelWidth": 0.265,
+   "zMin": -2.35,
+   "zMax": 2.34,
+   "triangles": {
+    "lod0": 9188,
+    "addons": 0,
+    "lod1": 2368
+   },
+   "kind": "traffic"
+  },
+  "policesuv": {
+   "length": 4.972,
+   "width": 2.326,
+   "bodyWidth": 2.326,
+   "height": 1.963,
+   "wheelBase": 2.86,
+   "track": 1.68,
+   "wheelRadius": 0.37,
+   "wheelWidth": 0.275,
+   "zMin": -2.43,
+   "zMax": 2.542,
+   "triangles": {
+    "lod0": 9860,
+    "addons": 0,
+    "lod1": 2464
+   },
+   "kind": "traffic"
+  },
+  "van": {
+   "length": 5.254,
+   "width": 2.439,
+   "bodyWidth": 2.439,
+   "height": 2.24,
+   "wheelBase": 3.2,
+   "track": 1.68,
+   "wheelRadius": 0.34,
+   "wheelWidth": 0.235,
+   "zMin": -2.634,
+   "zMax": 2.62,
+   "triangles": {
+    "lod0": 7942,
+    "addons": 0,
+    "lod1": 2068
+   },
+   "kind": "traffic"
+  },
+  "bus": {
+   "length": 11.614,
+   "width": 3.063,
+   "bodyWidth": 3.063,
+   "height": 3.271,
+   "wheelBase": 6.1,
+   "track": 2.1,
+   "wheelRadius": 0.5,
+   "wheelWidth": 0.32,
+   "zMin": -5.814,
+   "zMax": 5.8,
+   "triangles": {
+    "lod0": 10352,
+    "addons": 0,
+    "lod1": 2532
+   },
+   "kind": "traffic"
+  },
+  "truck": {
+   "length": 7.439,
+   "width": 2.742,
+   "bodyWidth": 2.742,
+   "height": 2.999,
+   "wheelBase": 4.4,
+   "track": 1.96,
+   "wheelRadius": 0.5,
+   "wheelWidth": 0.34,
+   "zMin": -3.739,
+   "zMax": 3.7,
+   "triangles": {
+    "lod0": 9112,
+    "addons": 0,
+    "lod1": 1524
+   },
+   "kind": "traffic"
   }
  }
 }

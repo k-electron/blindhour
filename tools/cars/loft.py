@@ -256,6 +256,10 @@ class Shell:
         h = 1.5e-3
         u = np.asarray(u, dtype=float)
         k = np.asarray(k, dtype=float)
+        centre = (k > 6.98) | (np.abs(self.eval(u, k)[:, 0]) < 1e-5)
+        # The nose/tail centreline and the two seams are parametric poles: step just off them.
+        u = np.clip(u, self.umin + 0.015, self.umax - 0.015)
+        k = np.clip(k, 0.02, 6.985)
 
         def raw(u, k):
             du = self.eval(u + h, k) - self.eval(u - h, k)
@@ -263,9 +267,10 @@ class Shell:
             return np.cross(dk, du)
 
         n = raw(u, k)
-        bad = np.linalg.norm(n, axis=1) < 1e-9
+        bad = np.linalg.norm(n, axis=1) < 2e-8
         if bad.any():
             n[bad] = raw(u[bad], np.where(k[bad] < 3.5, k[bad] + 0.35, k[bad] - 0.35))
+        n[centre, 0] = 0
         return unit(n)
 
     # ---- unwrapped front/rear coordinates ------------------------------------

@@ -88,7 +88,9 @@ class Car:
 
             pa.cut(arch, 'hole')
         for g in d.get('glass', []):
-            pa.cut(pa.region_sdf('zk', self.zk_poly(g['poly'], g.get('r', 0.07)), g.get('filt')), 'glass')
+            space, r = g.get('space', 'zk'), g.get('r', 0.07)
+            poly = self.zk_poly(g['poly'], r) if space == 'zk' else round_poly(g['poly'], r)
+            pa.cut(pa.region_sdf(space, poly, g.get('filt')), 'glass')
         for name, key in (('lampf', 'headlamp'), ('lampr', 'taillamp'), ('grille', 'grilles')):
             for f in d.get(key, []):
                 space = f.get('space', {'lampf': 'fq', 'lampr': 'rq', 'grille': 'fq'}[name])
@@ -216,6 +218,7 @@ class Car:
 
     def round_piece(self, node, mat, c, n, profile, segs=14, mirror=True):
         """Revolve (offset along n, radius) pairs around the axis n through c."""
+        segs = 9 if self.d.get('lite') else segs
         side, up = self.frame(n)
         a = np.linspace(0, 2 * np.pi, segs, endpoint=False)
         rings = [c + n * o + r * (np.outer(np.cos(a), side) + np.outer(np.sin(a), up)) for o, r in profile]
@@ -236,6 +239,8 @@ class Car:
 
     def slats(self, f):
         style, poly = f.get('style', 'slats'), round_poly(f['poly'], f.get('r', 0.025))
+        if self.d.get('lite') and style == 'mesh':
+            style = 'slats'
         if style == 'open':
             return
         space = f.get('space', 'fq')
@@ -265,14 +270,14 @@ class Car:
             idx = np.nonzero(inside)[0]
             seg = q[idx[0] : idx[-1] + 1]
             seg = [seg[0], seg[len(seg) // 2], seg[-1]]
-            self.strip(space, seg, f.get('slat_w', 0.011), mat, -depth * 0.35, node=mat, step=0.06)
+            self.strip(space, seg, f.get('slat_w', 0.011), mat, -depth * 0.35, node=mat, step=0.12 if self.d.get('lite') else 0.06)
 
     # ---- details ------------------------------------------------------------
     def lines(self):
         for space, pts in self.d.get('lines', []):
-            self.strip(space, pts, 0.007, 'trim', 0.0045, step=0.032)
+            self.strip(space, pts, 0.007, 'trim', 0.0045, step=0.085 if self.d.get('lite') else 0.032)
         for space, pts, width, mat, lift in self.d.get('strips', []):
-            self.strip(space, pts, width, mat, lift)
+            self.strip(space, pts, width, mat, lift, step=0.09 if self.d.get('lite') else 0.035)
 
     def mirrors(self):
         m = self.d.get('mirror')
@@ -283,33 +288,35 @@ class Car:
         base = P[0]
         c = base + np.array([m.get('out', 0.17), m.get('up', 0.07), -0.02])
         hw, hh = m.get('w', 0.105), m.get('h', 0.062)
+        n = 10 if self.d.get('lite') else 16
         rings = []
         for dz, sx, sy in [(-0.055, 0.93, 0.9), (-0.05, 1.0, 1.0), (-0.01, 1.04, 1.04), (0.03, 0.92, 0.9), (0.062, 0.62, 0.62), (0.075, 0.2, 0.25)]:
-            s = superellipse(hw * sx, hh * sy, 3.2, 16, np.pi / 16)
-            rings.append(np.stack([c[0] + s[:, 0] - 0.02 * (dz > 0.02), c[1] + s[:, 1], np.full(16, c[2] + dz)], 1))
+            s = superellipse(hw * sx, hh * sy, 3.2, n, np.pi / n)
+            rings.append(np.stack([c[0] + s[:, 0] - 0.02 * (dz > 0.02), c[1] + s[:, 1], np.full(n, c[2] + dz)], 1))
         p, t = loft(rings, cap_end=True)
         self.sym('body', 'body', p, t)
-        s = superellipse(hw * 0.93, hh * 0.9, 3.2, 16, np.pi / 16)
-        face = np.stack([c[0] + s[:, 0], c[1] + s[:, 1], np.full(16, c[2] - 0.053)], 1)
+        s = superellipse(hw * 0.93, hh * 0.9, 3.2, n, np.pi / n)
+        face = np.stack([c[0] + s[:, 0], c[1] + s[:, 1], np.full(n, c[2] - 0.053)], 1)
         p = np.vstack([face, [c[0], c[1], c[2] - 0.053]])
-        t = np.array([[16, i, (i + 1) % 16] for i in range(16)])
+        t = np.array([[n, i, (i + 1) % n] for i in range(n)])
         if np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])[2] > 0:
             t = t[:, ::-1]
         self.sym('chrome', 'chrome', p, t)
         stalk = np.array([base + [-0.02, -0.01, 0.0], base * 0.45 + c * 0.55 + [0, -0.045, 0], c + [-hw * 0.55, -hh * 0.55, 0]])
-        p, t = sweep(stalk, superellipse(0.035, 0.012, 3, 8), up=(0, 1, 0))
+        p, t = sweep(stalk, superellipse(0.035, 0.012, 3, 6 if self.d.get('lite') else 8), up=(0, 1, 0))
         self.sym('trim', 'trim', p, t)
 
     def exhausts(self):
         for x, y, r, *rest in self.d.get('exhaust', []):
             zt = float(self.sh.tail(y)) + (rest[0] if rest else 0.008)
             c = (x, y, zt)
-            p, t = lathe([(0.22, r), (0.0, r), (-0.012, r * 0.93), (-0.012, r * 0.82), (0.0, r * 0.78), (0.12, r * 0.76)], 16, axis=2, center=c)
+            segs = 8 if self.d.get('lite') else 16
+            p, t = lathe([(0.22, r), (0.0, r), (-0.012, r * 0.93), (-0.012, r * 0.82), (0.0, r * 0.78), (0.12, r * 0.76)], segs, axis=2, center=c)
             face = np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]])
             if face @ (p[t[0, 0]] - np.array([x, y, p[t[0, 0], 2]])) < 0:
                 t = t[:, ::-1]
             self.sym('chrome', 'chrome', p, t)
-            p, t = lathe([(0.1, 0.001), (0.1, r * 0.77)], 16, axis=2, center=c)
+            p, t = lathe([(0.1, 0.001), (0.1, r * 0.77)], segs, axis=2, center=c)
             if np.cross(p[t[1, 1]] - p[t[1, 0]], p[t[1, 2]] - p[t[1, 0]])[2] > 0:
                 t = t[:, ::-1]
             self.sym('trim', 'trim', p, t)
@@ -335,18 +342,18 @@ class Car:
         if y is None:
             return
         z = float(self.sh.tail(y))
-        p, t = rbox((0, y, z - 0.004), (0.42, 0.13, 0.02), 0.008, axis='z')
+        p, t = rbox((0, y, z - 0.004), (0.42, 0.13, 0.02), 0.008, axis='z', segs=8 if self.d.get('lite') else 16)
         self.add('trim', 'trim', p, t)
 
     def wipers(self):
         for a, b in self.d.get('wipers', []):
             P, N = self.pts('zk', [a, b], 0.014)
-            p, t = tube(P[:: max(1, len(P) // 8)], 0.008, 6)
+            p, t = tube(P[:: max(1, len(P) // (4 if self.d.get('lite') else 8))], 0.008, 4 if self.d.get('lite') else 6)
             self.add('trim', 'trim', p, t)
 
     def handles(self):
         for z, k in self.d.get('handles', []):
-            P, N = self.pts('zk', [(z - 0.07, k), (z + 0.07, k)], 0.006, step=0.05)
+            P, N = self.pts('zk', [(z - 0.07, k), (z + 0.07, k)], 0.006, step=0.08 if self.d.get('lite') else 0.05)
             p, t = sweep(P, superellipse(0.016, 0.009, 3, 8), up=N, scale=[0.5] + [1] * (len(P) - 2) + [0.5])
             self.sym(self.d.get('handle_mat', 'chrome'), self.d.get('handle_mat', 'chrome'), p, t)
 
@@ -415,10 +422,10 @@ class Car:
         p, t = rbox((0, fy + 0.09, (z0 + z1) / 2 + 0.1), (0.2, 0.2, (z1 - z0) * 0.62), 0.05)
         self.add('interior', 'interior', p, t)
         wz, wy = z1 - 0.27, bdash - 0.03
-        ang = np.linspace(0, 2 * np.pi, 21)
+        ang = np.linspace(0, 2 * np.pi, 11 if self.d.get('lite') else 21)
         tilt = rot_x(0.35)
-        ring = np.stack([0.165 * np.cos(ang), 0.165 * np.sin(ang), np.zeros(21)], 1) @ tilt.T + [sx, wy, wz]
-        p, t = tube(ring, 0.019, 6, caps=False)
+        ring = np.stack([0.165 * np.cos(ang), 0.165 * np.sin(ang), np.zeros(len(ang))], 1) @ tilt.T + [sx, wy, wz]
+        p, t = tube(ring, 0.019, 4 if self.d.get('lite') else 6, caps=False)
         self.add('trim', 'trim', p, t)
         for a in (0.0, np.pi, -np.pi / 2):
             spoke = np.array([(0, 0, 0), (0.16 * np.cos(a), 0.16 * np.sin(a), 0)]) @ tilt.T + [sx, wy, wz]
@@ -426,8 +433,10 @@ class Car:
             self.add('trim', 'trim', p, t)
 
     def seat(self, x, fy, z, head_y):
+        lite = self.d.get('lite')
+
         def box(c, size, r=0.05, ang=0.0):
-            p, t = rbox((0, 0, 0), size, r, axis='y', segs=12, rot=None)
+            p, t = rbox((0, 0, 0), size, r, axis='y', segs=8 if lite else 12, rot=None)
             p = p @ rot_x(ang).T + c
             self.add('interior', 'interior', p, t)
 
@@ -436,7 +445,7 @@ class Car:
         box((x, base, z + 0.04), (0.44, 0.13, 0.48))
         box((x, base + h / 2 + 0.02, z - 0.24), (0.42, h, 0.12), 0.05, -0.2)
         box((x, base + h + 0.085, z - 0.24 - h * 0.11), (0.21, 0.13, 0.09), 0.04, -0.15)
-        for s in (-1, 1):
+        for s in () if lite else (-1, 1):
             box((x + s * 0.215, base + h * 0.4, z - 0.2), (0.075, h * 0.75, 0.17), 0.03, -0.2)
             box((x + s * 0.215, base + 0.04, z + 0.06), (0.075, 0.12, 0.44), 0.03)
 
@@ -555,7 +564,7 @@ class Car:
             self.rail('kit_2', 'trim', u, k, prof, (0.15, 0.3))
         zt = float(self.sh.tail(0.3))
         for x in (-0.48, -0.16, 0.16, 0.48):
-            prof = [(zt - 0.06, 0.2), (zt + 0.22, 0.22), (zt + 0.2, 0.34), (zt + 0.01, 0.31)]
+            prof = [(zt - 0.02, 0.22), (zt + 0.22, 0.22), (zt + 0.2, 0.34), (zt + 0.01, 0.32)]
             p = np.array([(x + s * 0.009, y, z) for s in (-1, 1) for z, y in prof])
             t = [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]]
             for i in range(4):
@@ -591,6 +600,9 @@ class Car:
                     if np.einsum('ij,ij->i', f, outward).sum() < 0:
                         t = t[:, ::-1]
                     out.setdefault(mat, []).append(flat_or_smooth(p, t))
+        for f in self.d.get('lod_extra', []):
+            for mat, p, t in f(self):
+                out.setdefault(mat, []).append(flat_or_smooth(np.asarray(p, float), np.asarray(t)))
         return out
 
     def extras(self):

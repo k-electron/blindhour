@@ -62,12 +62,22 @@ def load(path):
     return [o for o in bpy.data.objects if o not in before]
 
 
+def wheel_bank(out):
+    """The shipped wheels.glb is meshopt-compressed, which bpy cannot read: rebuild an uncompressed copy."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import wheels
+
+    path = out / 'wheels_preview.glb'
+    wheels.write(path, lambda g, p, raw: g.save(p), True)
+    return path
+
+
 def setup(name, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     environment(scene)
     objs = load(MODELS / f'{name}.glb')
-    wheels = load(MODELS / 'wheels.glb')
+    wheels = load(pathlib.Path(args['wheels']))
     bank = {o.name.split('.')[0]: o for o in wheels}
     kit, spoiler, rim = int(args['kit']), int(args['spoiler']), int(args['rim'])
     paint = json.loads(args['paints']).get(name)
@@ -212,7 +222,7 @@ def main():
             break
         names.append(a)
     res = tuple(int(v) for v in opt('--res', '760x430').split('x'))
-    args = dict(kit=opt('--kit', 0), spoiler=opt('--spoiler', 0), rim=opt('--rim', 1), samples=opt('--samples', 20),
+    args = dict(wheels=str(wheel_bank(out)), kit=opt('--kit', 0), spoiler=opt('--spoiler', 0), rim=opt('--rim', 1), samples=opt('--samples', 20),
                 res=res, lod='--lod' in sys.argv, paints=json.dumps(PAINT))
     views = opt('--views', 'f,r,s').split(',')
     tag = opt('--tag', '')
