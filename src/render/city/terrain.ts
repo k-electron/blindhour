@@ -184,7 +184,8 @@ export class Terrain {
         for (let i = 0; i < n; i++) g.face(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
       }
     }
-    const asphalt = col(0x17171b);
+    // a shade up from real asphalt: this stand-in has no sky reflection to lift it
+    const asphalt = col(0x4a4952);
     for (const e of this.world.edges) {
       const mid = (e.cum.length >> 1) * 3;
       if (Math.floor((e.pts[mid] - ox) / SIZE) !== 0 || Math.floor((e.pts[mid + 2] - oz) / SIZE) !== 0) continue;
@@ -200,7 +201,7 @@ export class Terrain {
         const l = Math.hypot(dx, dz) || 1;
         const rx = (-dz / l) * half;
         const rz = (dx / l) * half;
-        const y = e.pts[j + 1] + (e.bridge ? 0 : 0.5);
+        const y = e.pts[j + 1] + (e.bridge ? 0 : 0.03);
         const glow = e.cls === 'mountain' || e.cls === 'dirt' || e.cls === 'alley' ? 0.15 : 1;
         const i = g.v(e.pts[j] - rx, y, e.pts[j + 2] - rz, 0, 1, 0, ...asphalt, 1, 0, glow);
         g.v(e.pts[j] + rx, y, e.pts[j + 2] + rz, 0, 1, 0, ...asphalt, 1, 0, glow);

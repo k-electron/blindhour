@@ -1,5 +1,5 @@
 /** Uniforms shared by every city material. One set per page: the game has one city. */
-import { Color, DataTexture, NearestFilter, RedFormat, Vector3, Vector4 } from 'three/webgpu';
+import { Color, DataTexture, NearestFilter, RGFormat, Vector3, Vector4 } from 'three/webgpu';
 import { uniform, uniformArray } from './tsl';
 
 export const GRID = 25; // chunks per side: ceil(WORLD_HALF * 2 / CHUNK)
@@ -32,8 +32,8 @@ export const U = {
 };
 
 /** Chunk mask: 255 where near geometry is shown, so the far LOD gets out of the way. */
-export const maskData = new Uint8Array(GRID * GRID);
-export const maskTexture = new DataTexture(maskData, GRID, GRID, RedFormat);
+export const maskData = new Uint8Array(GRID * GRID * 2);
+export const maskTexture = new DataTexture(maskData, GRID, GRID, RGFormat);
 maskTexture.magFilter = NearestFilter;
 maskTexture.minFilter = NearestFilter;
 maskTexture.needsUpdate = true;

@@ -52,7 +52,7 @@ export interface City {
   setTier(tier: Tier): void;
   breakProp(index: number, vx: number, vz: number): void;
   triggerBreaker(id: number): void;
-  preload(x: number, z: number, onProgress: (p: number) => void): Promise<void>;
+  preload(x: number, z: number, onProgress?: (p: number) => void): Promise<void>;
   environment: Texture | null;
   sun: DirectionalLight;
   /** Applied to the parent scene automatically when the group is added. */
@@ -79,6 +79,8 @@ const CONFIG: Record<Tier, Config> = {
 
 /** Main-thread milliseconds a frame may spend building geometry. */
 const BUDGET = 3;
+/** ...and while the ground around the player is missing, after a jump across the map. */
+const CATCH_UP = 9;
 
 interface Cell {
   buildings: number[];
@@ -94,12 +96,15 @@ interface Chunk {
   step: number;
   ground: Mesh | null;
   casters: Mesh[];
+  /** Road and ground are up. */
+  based: boolean;
+  /** Buildings are up too. */
   ready: boolean;
 }
 
 interface Job {
   key: number;
-  kind: 'chunk' | 'ground';
+  kind: 'base' | 'upper' | 'ground';
   run: Generator<void>;
 }
 
@@ -276,16 +281,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     }
   }
 
-  function* buildChunk(chunk: Chunk, key: number): Generator<void> {
+  /** What a car needs under it: roads and ground. */
+  function* buildBase(chunk: Chunk, key: number): Generator<void> {
     const cell = cells[key];
-    const out = {
-      facade: facadeGeo(),
-      furniture: furnitureGeo(),
-      panel: signGeo(),
-      tube: signGeo(),
-      ad: signGeo(),
-      stencil: signGeo(),
-    };
     const road = roadGeo();
     const deck = furnitureGeo();
     for (const id of cell.edges) {
@@ -301,12 +299,25 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     add(chunk, deck.build(), mats.furniture, 'deck', true);
     yield;
     yield* buildGround(chunk, stepFor(ringOf(chunk.cx, chunk.cz)));
+    chunk.based = true;
+    mark(key, 0, true);
+  }
+
+  function* buildUpper(chunk: Chunk, key: number): Generator<void> {
+    const cell = cells[key];
+    const out = {
+      facade: facadeGeo(),
+      furniture: furnitureGeo(),
+      panel: signGeo(),
+      tube: signGeo(),
+      ad: signGeo(),
+      stencil: signGeo(),
+    };
     for (const i of cell.buildings) {
       buildBuilding(world, i, plans[i], atlas, out);
       yield;
     }
     add(chunk, out.facade.build(), mats.facade, 'facade', true);
-    yield;
     yield;
     add(chunk, out.furniture.build(), mats.furniture, 'trim', true);
     yield;
@@ -315,16 +326,56 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     add(chunk, out.ad.build(), mats.ad, 'ads', false);
     add(chunk, out.stencil.build(), mats.stencil, 'stencil', false);
     chunk.ready = true;
-    maskData[key] = 255;
+    mark(key, 1, true);
+  }
+
+  /** Hide the far stand-ins: channel 0 is the ground, 1 the buildings. */
+  function mark(key: number, channel: 0 | 1, built: boolean): void {
+    maskData[key * 2 + channel] = built ? 255 : 0;
     maskTexture.needsUpdate = true;
+  }
+
+  const forward = new Vector3();
+  let focusX = 0;
+  let focusZ = 0;
+  let disposed = false;
+  let preloads = 0;
+
+  /** Pieces still to build in the chunks within `reach` of the centre; `ground` counts only those. */
+  function missing(reach: number, ground: boolean): number {
+    let n = 0;
+    for (const chunk of chunks.values()) {
+      if (ringOf(chunk.cx, chunk.cz) > reach) continue;
+      if (!chunk.based) n++;
+      if (!ground && !chunk.ready) n++;
+    }
+    return n;
   }
 
   function drop(key: number, chunk: Chunk): void {
     group.remove(chunk.group);
     chunk.group.traverse((o) => (o as Mesh).geometry?.dispose());
     chunks.delete(key);
-    maskData[key] = 0;
-    maskTexture.needsUpdate = true;
+    mark(key, 0, false);
+    mark(key, 1, false);
+  }
+
+  /** Metres from the focus point to a chunk, with those behind the camera put back a little. */
+  function distanceTo(chunk: Chunk): number {
+    const x0 = chunk.cx * CHUNK - WORLD_HALF;
+    const z0 = chunk.cz * CHUNK - WORLD_HALF;
+    const dx = Math.max(x0 - focusX, 0, focusX - x0 - CHUNK);
+    const dz = Math.max(z0 - focusZ, 0, focusZ - z0 - CHUNK);
+    const ahead = (x0 + CHUNK / 2 - focusX) * forward.x + (z0 + CHUNK / 2 - focusZ) * forward.z;
+    return Math.hypot(dx, dz) + (ahead < 0 ? CHUNK / 2 : 0);
+  }
+
+  /** The 3x3 first (ground, then buildings), then the rest the same way, then finer ground. */
+  function rank(job: Job): number {
+    const chunk = chunks.get(job.key)!;
+    const far = ringOf(chunk.cx, chunk.cz) > 1 ? 2 : 0;
+    const order = job.kind === 'ground' ? 4 : far + (job.kind === 'base' ? 0 : 1);
+    return order * 1e5 + distanceTo(chunk);
   }
 
   /** Decide what should exist around the focus chunk and queue the missing work. */
@@ -334,8 +385,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     const R = config.radius;
     for (const [key, chunk] of chunks) {
       if (ringOf(chunk.cx, chunk.cz) > R + 1 || (!chunk.ready && ringOf(chunk.cx, chunk.cz) > R)) {
-        const j = jobs.findIndex((x) => x.key === key);
-        if (j >= 0) jobs.splice(j, 1);
+        for (let j = jobs.length - 1; j >= 0; j--) if (jobs[j].key === key) jobs.splice(j, 1);
         drop(key, chunk);
       }
     }
@@ -343,26 +393,31 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       for (let x = Math.max(0, cx - R); x <= Math.min(GRID - 1, cx + R); x++) {
         const key = z * GRID + x;
         if (chunks.has(key)) continue;
-        const chunk: Chunk = { cx: x, cz: z, group: new Group(), step: 0, ground: null, casters: [], ready: false };
+        const chunk: Chunk = {
+          cx: x,
+          cz: z,
+          group: new Group(),
+          step: 0,
+          ground: null,
+          casters: [],
+          based: false,
+          ready: false,
+        };
         chunk.group.matrixAutoUpdate = false;
         chunks.set(key, chunk);
         group.add(chunk.group);
-        jobs.push({ key, kind: 'chunk', run: buildChunk(chunk, key) });
+        jobs.push({ key, kind: 'base', run: buildBase(chunk, key) });
+        jobs.push({ key, kind: 'upper', run: buildUpper(chunk, key) });
       }
     }
     for (const [key, chunk] of chunks) {
       const ring = ringOf(chunk.cx, chunk.cz);
       for (const m of chunk.casters) m.castShadow = shadows() && ring <= 1;
-      if (chunk.ready && chunk.step > stepFor(ring) && !jobs.some((j) => j.key === key)) {
+      if (chunk.based && chunk.step > stepFor(ring) && !jobs.some((j) => j.key === key && j.kind === 'ground')) {
         jobs.push({ key, kind: 'ground', run: buildGround(chunk, stepFor(ring)) });
       }
     }
-    // nearest first
-    jobs.sort((a, b) => {
-      const p = chunks.get(a.key)!;
-      const q = chunks.get(b.key)!;
-      return (p.cx - cx) ** 2 + (p.cz - cz) ** 2 - ((q.cx - cx) ** 2 + (q.cz - cz) ** 2);
-    });
+    jobs.sort((a, b) => rank(a) - rank(b));
     propsDirty = true;
   }
 
@@ -383,9 +438,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     propsDirty = false;
   }
 
-  const forward = new Vector3();
-
   function focus(x: number, z: number): void {
+    focusX = x;
+    focusZ = z;
     const cx = clampChunk(x);
     const cz = clampChunk(z);
     if (cx !== centreX || cz !== centreZ) retarget(cx, cz);
@@ -406,9 +461,11 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     fogNode: atmosphere.fogNode,
 
     update(x, z, camera, dt, time) {
+      if (disposed) return;
       U.time.value = time % 3600;
       focus(x, z);
-      work(BUDGET);
+      // the ring that only a teleport leaves unbuilt: driving into new chunks never does
+      work(missing(Math.min(1, config.radius - 1), true) ? CATCH_UP : BUDGET);
       if (propsDirty) refill();
       props.update(dt);
       breakers.update(dt, camera.position.x, camera.position.z);
@@ -426,21 +483,27 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       sea.position.z = camera.position.z;
     },
 
+    // Resolves once the 3x3 around the point stands; update() streams the rest. A newer
+    // call, leaving the area or dispose() ends it early.
     async preload(x, z, onProgress) {
+      if (disposed) return;
+      const run = ++preloads;
       focus(x, z);
-      const total = jobs.length || 1;
+      const cx = centreX;
+      const cz = centreZ;
+      const total = missing(1, false) || 1;
       let last = performance.now();
-      while (jobs.length) {
+      while (jobs.length && missing(1, false)) {
         work(12);
-        if (performance.now() - last > 40) {
-          onProgress(1 - jobs.length / total);
-          await new Promise((r) => setTimeout(r, 0));
-          last = performance.now();
-        }
+        if (performance.now() - last < 30) continue;
+        onProgress?.(1 - missing(1, false) / total);
+        await new Promise((r) => setTimeout(r, 0));
+        if (disposed || run !== preloads || Math.abs(centreX - cx) > 1 || Math.abs(centreZ - cz) > 1) return;
+        last = performance.now();
       }
       field.stream(x, z, 16);
       if (propsDirty) refill();
-      onProgress(1);
+      onProgress?.(1);
     },
 
     setAtmosphere(time, weather, instant) {
@@ -448,7 +511,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     },
 
     setTier(next) {
-      if (CONFIG[next] === config) return;
+      if (disposed || CONFIG[next] === config) return;
       const interiors = config.interiors;
       config = CONFIG[next];
       renderer.shadowMap.enabled = shadows();
@@ -468,6 +531,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     },
 
     breakProp(index, vx, vz) {
+      if (disposed) return;
       const light: Emitter | null = props.knock(index, vx, vz);
       if (light) field.dirty(light.x, light.z);
       const h = props.haloOf.get(index);
@@ -480,10 +544,12 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     },
 
     triggerBreaker(id) {
+      if (disposed) return;
       for (const e of breakers.trigger(id)) field.dirty(e.x, e.z);
     },
 
     dispose() {
+      disposed = true;
       group.removeEventListener('added', onAdded);
       for (const [key, chunk] of chunks) drop(key, chunk);
       jobs.length = 0;

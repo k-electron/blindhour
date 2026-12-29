@@ -96,7 +96,7 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
     if (far) {
       // hidden wherever the detailed ground is showing
       const c = floor(p.xz.add(3200).div(256));
-      maskRead(c).greaterThan(0.5).discard();
+      maskRead(c).r.greaterThan(0.5).discard();
     }
     const base = attribute('color', 'vec3');
     const kind = attribute('aKind', 'vec3'); // paved share, rock share, street glow
@@ -151,7 +151,7 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
 
 /** 1 where the chunk's detailed geometry is shown. */
 function maskRead(chunk: N): N {
-  return texture(maskTexture, chunk.add(0.5).div(25)).level(0).r;
+  return texture(maskTexture, chunk.add(0.5).div(25)).level(0);
 }
 
 export function seaMaterial(s: Shared): MeshBasicNodeMaterial {
@@ -260,7 +260,7 @@ export function skylineMaterial(): MeshBasicNodeMaterial {
   // the whole box folds to a point once its chunk is drawn in detail
   const id32 = floor(info.w.add(0.5));
   const chunk = vec2(id32.mod(32), floor(id32.div(32)));
-  m.positionNode = select(maskRead(chunk).greaterThan(0.5), vec3(0, -100, 0), positionLocal);
+  m.positionNode = select(maskRead(chunk).g.greaterThan(0.5), vec3(0, -100, 0), positionLocal);
   const vInfo = varying(info);
   const vTint = varying(tint);
   m.colorNode = Fn(() => {
