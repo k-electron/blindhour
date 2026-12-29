@@ -27,6 +27,22 @@ export interface RenderFrame {
   events: SimEvent[];
   /** Look of the player's car and special agents by agent id. */
   looks: Map<number, CarLook>;
+  extras: SceneExtras;
+}
+
+/** World-space things to draw that aren't cars. Mutated in place; `count`-style limits are array lengths. */
+export interface SceneExtras {
+  spikes: readonly import('../sim/police').SpikeStrip[];
+  helicopter: import('../sim/police').Helicopter;
+  /** Beacons in the world: event starts, garages, shops, collectibles near the player. */
+  markers: Array<{
+    x: number;
+    y: number;
+    z: number;
+    kind: 'event' | 'boss' | 'garage' | 'shop' | 'shard' | 'billboard';
+  }>;
+  /** Remaining GPS line [x,z,...] or empty. */
+  gps: readonly number[];
 }
 
 export interface GameRenderer {

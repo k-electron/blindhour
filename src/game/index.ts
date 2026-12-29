@@ -140,6 +140,7 @@ export class Game implements GameActions {
       camera: this.camera,
       events: this.events,
       looks: this.looks,
+      extras: { spikes: this.sim.spikes, helicopter: this.sim.helicopter, markers: [], gps: [] },
     };
     this.input.onAction((e) => {
       if (e.action === 'lookback') {
@@ -216,6 +217,8 @@ export class Game implements GameActions {
   private rebuildSim(): void {
     this.sim = this.makeSim();
     this.frameData.sim = this.sim.state;
+    this.frameData.extras.spikes = this.sim.spikes;
+    this.frameData.extras.helicopter = this.sim.helicopter;
     this.autopilot.reset();
     this.gps = null;
     this.store.hud.gps = [];
@@ -307,6 +310,7 @@ export class Game implements GameActions {
     this.slow = 0;
     this.findPrompt();
     this.updateGps();
+    this.updateMarkers();
     this.updateMusic();
     const free = !sim.run && sim.pursuit.phase === 'none';
     this.roamDelay = free ? this.roamDelay + 0.25 : 0;
@@ -867,6 +871,32 @@ export class Game implements GameActions {
       hud.prompt = `Start: ${e.name}`;
       hud.promptAction = 'interact';
       return;
+    }
+  }
+
+  private updateMarkers(): void {
+    const { extras } = this.frameData;
+    const m = extras.markers;
+    const car = this.sim.state.player.car;
+    m.length = 0;
+    extras.gps = this.store.hud.gps;
+    if (this.sim.state.run) return;
+    const close = (x: number, z: number, r: number) => (x - car.x) ** 2 + (z - car.z) ** 2 < r * r;
+    for (const id of this.store.available.value) {
+      const e = eventById(id);
+      const w = e?.waypoints[0];
+      if (e && w && close(w.x, w.z, 900))
+        m.push({ x: w.x, y: this.groundY(w.x, w.z, 400), z: w.z, kind: e.boss ? 'boss' : 'event' });
+    }
+    for (const p of this.world.pois) {
+      if (p.kind === 'garage' || p.kind === 'shop') {
+        if (close(p.x, p.z, 900)) m.push({ x: p.x, y: p.y, z: p.z, kind: p.kind });
+      } else if (
+        (p.kind === 'shard' || p.kind === 'billboard') &&
+        close(p.x, p.z, 260) &&
+        !this.save?.found.includes(p.id)
+      )
+        m.push({ x: p.x, y: p.y, z: p.z, kind: p.kind });
     }
   }
 
