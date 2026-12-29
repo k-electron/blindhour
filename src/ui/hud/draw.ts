@@ -71,6 +71,30 @@ const BLIP_KINDS: Record<string, MarkKind> = {
 /** These stay pinned to the rim when off the minimap. */
 const PINNED: Record<string, boolean> = { boss: true, checkpoint: true, cop: true };
 
+/** The game draws this much of a course ahead (metres), less a sample or two. */
+const COURSE_SHOWN = 870;
+const SOLID: number[] = [];
+const dash = [0, 0];
+const dashes = (unit: number): number[] => {
+  dash[0] = unit * 0.02;
+  dash[1] = unit * 0.07;
+  return dash;
+};
+
+function stroke(g: CanvasRenderingContext2D, color: string, width: number): void {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.stroke();
+}
+
+function endsAtFinish(hud: HudState): boolean {
+  if (hud.lap < hud.laps) return false;
+  const gps = hud.gps;
+  let length = 0;
+  for (let i = 4; i < gps.length; i += 2) length += Math.hypot(gps[i]! - gps[i - 2]!, gps[i + 1]! - gps[i - 1]!);
+  return length < COURSE_SHOWN;
+}
+
 let northSize = 0;
 let northFont = '';
 
@@ -105,15 +129,29 @@ export function drawMinimap(
     g.drawImage(art.canvas, -WORLD_HALF, -WORLD_HALF, art.canvas.width / ART_SCALE, art.canvas.height / ART_SCALE);
   }
   const gps = hud.gps;
+  // In an event the line is the course itself: heavy, outlined and cored, unlike the thin free-roam GPS.
+  const course = hud.racers > 0;
   if (gps.length >= 4) {
-    g.beginPath();
-    g.moveTo(gps[0]!, gps[1]!);
-    for (let i = 2; i < gps.length; i += 2) g.lineTo(gps[i]!, gps[i + 1]!);
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.strokeStyle = '#36e0ff';
-    g.lineWidth = 6 / k / 1.4;
-    g.stroke();
+    g.beginPath();
+    const from = course ? 2 : 0;
+    g.moveTo(gps[from]!, gps[from + 1]!);
+    for (let i = from + 2; i < gps.length; i += 2) g.lineTo(gps[i]!, gps[i + 1]!);
+    if (course) {
+      stroke(g, '#07070b', (size * 0.11) / k);
+      stroke(g, '#36e0ff', (size * 0.072) / k);
+      stroke(g, '#eafcff', (size * 0.022) / k);
+      if (hud.offRoute > 0) {
+        // the short way back
+        g.beginPath();
+        g.moveTo(hud.x, hud.z);
+        g.lineTo(gps[2]!, gps[3]!);
+        g.setLineDash(dashes(size / k));
+        stroke(g, '#ffb057', (size * 0.035) / k);
+        g.setLineDash(SOLID);
+      }
+    } else stroke(g, '#36e0ff', 6 / k / 1.4);
   }
   g.restore();
 
@@ -150,7 +188,8 @@ export function drawMinimap(
       g.stroke();
     } else drawMark(g, kind, x, y, mark);
   }
-  if (gps.length >= 4) {
+  // A course that stops at the drawing horizon has no destination there.
+  if (gps.length >= 4 && (!course || endsAtFinish(hud))) {
     const dx = (gps[gps.length - 2]! - hud.x) * k;
     const dz = (gps[gps.length - 1]! - hud.z) * k;
     let x = c + dx * cos - dz * sin;

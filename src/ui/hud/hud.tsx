@@ -15,6 +15,12 @@ import { drawDial, drawMinimap } from './draw';
 import { Call, Toasts, Tutorial } from './overlays';
 import { TouchControls } from './touch';
 
+/** Corner arrows, drawn turning right; a left turn is the mirror image. Gentle bend, turn, hairpin. */
+const TURN_GLYPHS = [
+  { line: 'M17 44V30Q17 21 31 13', head: 'M39.5 8L35.5 21.5L26 5Z' },
+  { line: 'M14 44V22Q14 15 21 15H30', head: 'M45 15L29 27V3Z' },
+  { line: 'M12 44V17C12 3 34 3 34 17V26', head: 'M34 43L22 26H46Z' },
+];
 const DRIVING_LESSONS = new Set(['throttle', 'steer', 'brake', 'drift', 'nitro']);
 const lapText = (v: number): string => `${Math.floor(v / 100)}/${v % 100}`;
 const targetText = (v: number): string => (v > 0 ? `/ ${num(v)}` : '');
@@ -32,6 +38,7 @@ export function Hud({ event }: { event: EventDef | null }) {
   const units = settings.units;
   const tutorial = store.tutorial.value;
   const interactCode = bindingCode(settings.bindings, 'interact', dev);
+  const resetCode = bindingCode(settings.bindings, 'reset', dev);
   const kind = event ? targetKind(event.type) : 'none';
 
   useEffect(() => {
@@ -77,6 +84,14 @@ export function Hud({ event }: { event: EventDef | null }) {
       street: q('street'),
       district: q('district'),
       hint: q('hint'),
+      turn: q('turn'),
+      turnSvg: el.querySelector<SVGElement>('.turn svg')!,
+      turnLine: el.querySelector<SVGPathElement>('.turn .line')!,
+      turnHead: el.querySelector<SVGPathElement>('.turn .head')!,
+      turnDist: q('turndist'),
+      off: q('off'),
+      offArrow: el.querySelector<SVGElement>('.offroute svg')!,
+      offReset: q('offreset'),
     };
     const nitroPad = el.querySelector<HTMLElement>('.pad.nitro');
     const shown = new Map<HTMLElement, string | number>();
@@ -120,6 +135,13 @@ export function Hud({ event }: { event: EventDef | null }) {
     let driftUntil = 0;
     let mapSize = 0;
     let dialSize = 0;
+    let turnKey = -1;
+    let turnStage = 0;
+    let turnWas = 0;
+    let offDeg = 999;
+    // Imperial distances are read in feet.
+    const perMetre = units === 'mph' ? 3.28084 : 1;
+    const coarse = units === 'mph' ? 50 : 10;
 
     const fit = (canvas: HTMLCanvasElement): number => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -257,12 +279,62 @@ export function Hud({ event }: { event: EventDef | null }) {
       }
       show('wrong', n.wrong, h.wrongWay);
 
+      // route: the next corner, or the way back. Wrong way outranks both.
+      const turning = h.turnDist >= 0 && h.offRoute <= 0 && !h.wrongWay;
+      show('turn', n.turn, turning);
+      if (turning) {
+        const sharp = Math.abs(h.turnAngle);
+        const shape = sharp < 0.8 ? 0 : sharp < 2.2 ? 1 : 2;
+        const left = h.turnAngle < 0;
+        const key = shape * 2 + (left ? 1 : 0);
+        // A distance that jumps up is the next corner: urgency starts again.
+        if (key !== turnKey || h.turnDist > turnWas + 30) turnStage = -1;
+        turnWas = h.turnDist;
+        if (key !== turnKey) {
+          turnKey = key;
+          n.turnLine.setAttribute('d', TURN_GLYPHS[shape]!.line);
+          n.turnHead.setAttribute('d', TURN_GLYPHS[shape]!.head);
+          n.turnSvg.style.transform = left ? 'scaleX(-1)' : '';
+          n.turn.dataset.dir = left ? 'left' : 'right';
+          n.turn.setAttribute('aria-label', `${['Bend', 'Turn', 'Hairpin'][shape]} ${left ? 'left' : 'right'}`);
+        }
+        const far = h.turnDist * perMetre;
+        const step = far > 10 * coarse ? coarse : 10;
+        text(n.turnDist, Math.round(far / step) * step);
+        const seconds = h.turnDist / Math.max(Math.abs(h.kmh) / 3.6, 12);
+        // Only ever escalates for one corner, so braking does not make the call flicker back.
+        const stage = h.turnDist < 35 || seconds < 1.3 ? 2 : seconds < 2.8 ? 1 : 0;
+        if (stage > turnStage) {
+          turnStage = stage;
+          n.turn.dataset.stage = String(stage);
+        }
+      } else turnKey = -1;
+
+      const lost = h.offRoute > 1 && !h.wrongWay && h.countdown < 0;
+      show('off', n.off, lost);
+      if (lost) {
+        show('offreset', n.offReset, h.offRoute > 4);
+        if (h.gps.length >= 4) {
+          // gps[2..3] is the course just ahead. Rotate the arrow to it, relative to the car's nose.
+          const dx = h.gps[2]! - h.x;
+          const dz = h.gps[3]! - h.z;
+          const sin = Math.sin(h.heading);
+          const cos = Math.cos(h.heading);
+          const deg = Math.round((Math.atan2(dz * sin - dx * cos, dx * sin + dz * cos) * 180) / Math.PI);
+          if (deg !== offDeg) {
+            offDeg = deg;
+            n.offArrow.style.transform = `rotate(${deg}deg)`;
+          }
+        }
+      }
+
       // A lesson only shows when it can be read and acted on: one message at a time.
       const goal = store.tutorial.peek()?.goal;
       const chased = h.pursuit === 'chase' || h.pursuit === 'search';
       const quiet =
         h.countdown >= 0 ||
         h.wrongWay ||
+        h.offRoute > 1 ||
         !!store.call.peek() ||
         (goal === 'escape' ? !chased : chased) ||
         (racing && !DRIVING_LESSONS.has(goal ?? ''));
@@ -342,6 +414,28 @@ export function Hud({ event }: { event: EventDef | null }) {
       </div>
 
       <div class="topmid">
+        <div class="turn" data-h="turn" role="img" aria-label="Turn ahead">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path class="line" />
+            <path class="head" />
+          </svg>
+          <p>
+            <b data-h="turndist" />
+            <small>{units === 'mph' ? 'ft' : 'm'}</small>
+          </p>
+        </div>
+        <div class="offroute" data-h="off" role="status">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M24 3L43 27H31V45H17V27H5Z" />
+          </svg>
+          <div>
+            <p>Back to the route</p>
+            <button type="button" class="offreset" data-h="offreset" data-action="reset">
+              {!touch && resetCode && <CodeGlyph code={resetCode} />}
+              Reset to route
+            </button>
+          </div>
+        </div>
         <p class="objective" data-h="objective">
           <i aria-hidden="true" />
           <span />

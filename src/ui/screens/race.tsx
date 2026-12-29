@@ -14,16 +14,46 @@ import { Btn, Hints, ScreenFrame } from '../parts';
 
 const isClosed = (d: EventDef): boolean => d.type === 'circuit' || d.type === 'knockout' || d.laps > 1;
 
-/** The route drawn over the city, framed to fit. */
+/** A name tag beside a point, kept inside the canvas. `checks` draws the finish flag. */
+function tag(g: CanvasRenderingContext2D, label: string, x: number, y: number, dpr: number, checks: boolean): void {
+  g.beginPath();
+  g.arc(x, y, 6 * dpr, 0, Math.PI * 2);
+  g.fillStyle = '#f2eee8';
+  g.fill();
+  g.lineWidth = 2 * dpr;
+  g.strokeStyle = '#07070b';
+  g.stroke();
+  g.font = `800 ${14 * dpr}px 'Barlow Condensed', sans-serif`;
+  g.textBaseline = 'middle';
+  const flag = checks ? 16 * dpr : 0;
+  const w = g.measureText(label).width + 14 * dpr + flag;
+  const h = 20 * dpr;
+  const left = Math.min(g.canvas.width - w - 2, Math.max(2, x - w / 2));
+  const top = y > h + 14 * dpr ? y - h - 9 * dpr : y + 9 * dpr;
+  g.fillStyle = checks ? '#f2eee8' : '#ffb057';
+  g.fillRect(left, top, w, h);
+  g.fillStyle = '#07070b';
+  g.fillText(label, left + 7 * dpr + flag, top + h / 2 + dpr);
+  const cell = 4 * dpr;
+  for (let i = 0; checks && i < 6; i++) {
+    if ((i + Math.floor(i / 3)) % 2 === 0)
+      g.fillRect(left + 5 * dpr + (i % 3) * cell, top + 6 * dpr + Math.floor(i / 3) * cell, cell, cell);
+  }
+}
+
+/** The route drawn over the city, framed to fit, with where it starts, where it ends and which way it runs. */
 function RoutePreview({ world, def }: { world: World; def: EventDef }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const route = world.route(def.waypoints, isClosed(def));
+    // Escape and outlaw have a start but no set course.
+    const free = def.type === 'escape' || def.type === 'outlaw';
+    const closed = isClosed(def);
+    const route = free ? null : world.route(def.waypoints, closed);
     const pts: number[] = [];
     if (route) for (let i = 0; i < route.pts.length; i += 3) pts.push(route.pts[i]!, route.pts[i + 2]!);
-    else for (const w of def.waypoints) pts.push(w.x, w.z);
+    else for (const w of free ? def.waypoints.slice(0, 1) : def.waypoints) pts.push(w.x, w.z);
     let x0 = Infinity;
     let z0 = Infinity;
     let x1 = -Infinity;
@@ -38,41 +68,69 @@ function RoutePreview({ world, def }: { world: World; def: EventDef }) {
     const w = (canvas.width = Math.round(canvas.clientWidth * dpr));
     const h = (canvas.height = Math.round(canvas.clientHeight * dpr));
     const g = canvas.getContext('2d')!;
-    const k = Math.min(w / (x1 - x0 + 300), h / (z1 - z0 + 300));
+    // Room around the edge for the start and finish tags.
+    const k = Math.min((w - 40 * dpr) / (x1 - x0 + 160), (h - 60 * dpr) / (z1 - z0 + 160), 1.2 * dpr);
     const cx = (x0 + x1) / 2;
     const cz = (z0 + z1) / 2;
+    const sx = (i: number): number => w / 2 + (pts[i]! - cx) * k;
+    const sy = (i: number): number => h / 2 + (pts[i + 1]! - cz) * k;
+    g.save();
     g.translate(w / 2, h / 2);
     g.scale(k, k);
     g.translate(-cx, -cz);
     g.globalAlpha = 0.45;
     g.drawImage(mapArt(world).canvas, -WORLD_HALF, -WORLD_HALF, WORLD_HALF * 2, WORLD_HALF * 2);
-    g.globalAlpha = 1;
+    g.restore();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    g.beginPath();
-    for (let i = 0; i < pts.length; i += 2) {
-      if (i === 0) g.moveTo(pts[i]!, pts[i + 1]!);
-      else g.lineTo(pts[i]!, pts[i + 1]!);
-    }
-    g.strokeStyle = 'rgba(255,176,87,.3)';
-    g.lineWidth = (11 * dpr) / k;
-    g.stroke();
-    g.strokeStyle = '#ffb057';
-    g.lineWidth = (3 * dpr) / k;
-    g.stroke();
-    const dot = (x: number, z: number, color: string): void => {
+    if (!free) {
       g.beginPath();
-      g.arc(x, z, (6 * dpr) / k, 0, Math.PI * 2);
-      g.fillStyle = color;
-      g.fill();
-      g.lineWidth = (2 * dpr) / k;
-      g.strokeStyle = '#07070b';
-      g.stroke();
-    };
-    dot(pts[0]!, pts[1]!, '#f2eee8');
-    if (!isClosed(def)) dot(pts[pts.length - 2]!, pts[pts.length - 1]!, '#36e0ff');
+      for (let i = 0; i < pts.length; i += 2) {
+        if (i === 0) g.moveTo(sx(i), sy(i));
+        else g.lineTo(sx(i), sy(i));
+      }
+      if (closed) g.closePath();
+      for (const [color, width] of [
+        ['#07070b', 8],
+        ['#36e0ff', 4],
+      ] as const) {
+        g.strokeStyle = color;
+        g.lineWidth = width * dpr;
+        g.stroke();
+      }
+      // Arrowheads along the line, the first one close to the start, show which way round to go.
+      let next = 24 * dpr;
+      for (let i = 2; i < pts.length; i += 2) {
+        const dx = sx(i) - sx(i - 2);
+        const dy = sy(i) - sy(i - 2);
+        const len = Math.hypot(dx, dy);
+        if (!len) continue;
+        while (next <= len) {
+          g.save();
+          g.translate(sx(i - 2) + (dx * next) / len, sy(i - 2) + (dy * next) / len);
+          g.rotate(Math.atan2(dy, dx));
+          g.beginPath();
+          g.moveTo(7 * dpr, 0);
+          g.lineTo(-5 * dpr, -6 * dpr);
+          g.lineTo(-2 * dpr, 0);
+          g.lineTo(-5 * dpr, 6 * dpr);
+          g.closePath();
+          g.lineWidth = 2.5 * dpr;
+          g.strokeStyle = '#07070b';
+          g.stroke();
+          g.fillStyle = '#f2eee8';
+          g.fill();
+          g.restore();
+          next += 64 * dpr;
+        }
+        next -= len;
+      }
+    }
+    if (!free && !closed) tag(g, 'FINISH', sx(pts.length - 2), sy(pts.length - 2), dpr, true);
+    tag(g, free ? 'START' : closed ? 'START + FINISH' : 'START', sx(0), sy(0), dpr, false);
   }, [world, def]);
-  return <canvas ref={ref} class="route" data-scale={ART_SCALE} aria-label="Route map" role="img" />;
+  const label = def.type === 'escape' || def.type === 'outlaw' ? 'Start point' : 'Route map with start and finish';
+  return <canvas ref={ref} class="route" data-scale={ART_SCALE} aria-label={label} role="img" />;
 }
 
 function targetText(def: EventDef, value: number, units: Settings['units']): string {
