@@ -134,7 +134,7 @@ export class Advisor {
       case 'off-road':
         return this.off > 6;
       case 'first-rain':
-        return sim.wetness > 0.9 && save.playTime > 120;
+        return sim.wetness < 0.9 && save.playTime > 120;
       case 'heat-2':
       case 'heat-3':
       case 'heat-4':

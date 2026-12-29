@@ -324,7 +324,7 @@ export class Game implements GameActions {
       this.weatherLeft = 200 + Math.random() * 200;
       this.renderer.setAtmosphere(this.tod, this.weather, false);
     }
-    const wet = this.weather === 'rain' ? 1 : this.tod === 'blindhour' ? 0.45 : 0;
+    const wet = gripFor(this.tod, this.weather);
     this.sim.state.wetness = damp(this.sim.state.wetness, wet, 0.05, dt);
   }
 
@@ -336,7 +336,7 @@ export class Game implements GameActions {
     if (this.save) this.save.timeOfDay = t;
     this.weather = w;
     this.renderer.setAtmosphere(t, w, instant);
-    this.sim.state.wetness = w === 'rain' ? 1 : t === 'blindhour' ? 0.45 : 0;
+    this.sim.state.wetness = gripFor(t, w);
     this.sim.state.trafficDensity = t === 'blindhour' ? 0.55 : 1;
     this.sim.state.copsEnabled = this.save !== null && this.save.tutorialStep !== 0;
   }
@@ -1216,7 +1216,7 @@ export class Game implements GameActions {
     h.z = car.z;
     h.heading = car.heading;
     if (screen !== 'drive') return;
-    h.kmh = Math.abs(car.speed) * 3.6;
+    h.kmh = Math.hypot(car.vx, car.vz) * 3.6;
     h.rpm = clamp(car.rpm / car.spec.redline, 0, 1);
     h.gear = car.gear;
     h.nitro = car.nitro;
@@ -1293,6 +1293,9 @@ export class Game implements GameActions {
     b.length = n;
   }
 }
+
+/** SimWorld.wetness is a grip multiplier: 1 is dry. */
+const gripFor = (t: TimeOfDay, w: Weather) => (w === 'rain' ? 0.88 : t === 'blindhour' ? 0.95 : 1);
 
 function offRoute(r: NonNullable<ReturnType<World['route']>>, x: number, z: number): number {
   let best = Infinity;
