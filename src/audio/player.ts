@@ -61,7 +61,10 @@ export class PlayerAudio {
   private async startEngine(): Promise<void> {
     const ctx = this.graph.ctx;
     try {
-      await ctx.audioWorklet.addModule(engineUrl);
+      // The dev server adds a client import to `?worker` files that a worklet scope cannot run,
+      // so in development load the module itself.
+      const url = import.meta.env.DEV ? engineUrl.split('?')[0] : engineUrl;
+      await ctx.audioWorklet.addModule(url);
       const node = new AudioWorkletNode(ctx, 'blindhour-engine', {
         numberOfInputs: 0,
         outputChannelCount: [2],
@@ -129,11 +132,11 @@ export class PlayerAudio {
       if (car.throttle > 0.9 && speed < 8 && car.gear === 1) skid = Math.max(skid, 0.3);
     }
     const ground = air ? 0 : 1;
-    this.squeal.set(hard ? skid * (wetRoad ? 0.24 : 0.5) : 0, 0.82 + speed / 260 + slip * 0.22, now);
+    this.squeal.set(hard ? skid * (wetRoad ? 0.2 : 0.42) : 0, 0.82 + speed / 260 + slip * 0.22, now);
     this.roll.set(hard ? ground * Math.min(1, speed / 55) * 0.34 : 0, 0.65 + speed / 85, now);
     this.wet.set(wetRoad ? ground * (Math.min(1, speed / 50) * 0.3 + skid * 0.3) : 0, 0.8 + speed / 200, now);
     this.dirt.set(
-      hard || car.surface === 'water' ? 0 : ground * (Math.min(1, speed / 28) * 0.65 + skid * 0.3),
+      hard || car.surface === 'water' ? 0 : ground * (Math.min(1, speed / 28) * 0.45 + skid * 0.22),
       0.7 + speed / 100,
       now,
     );

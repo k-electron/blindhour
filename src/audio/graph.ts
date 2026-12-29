@@ -175,10 +175,11 @@ export class Graph {
 
   applySettings(s: Settings): void {
     const t = this.ctx.currentTime;
-    this.master.gain.setTargetAtTime(sliderGain(s.master), t, 0.03);
-    this.music.gain.setTargetAtTime(sliderGain(s.music) * 0.62, t, 0.03);
+    // Headroom so transients that slip past the limiter's attack do not clip.
+    this.master.gain.setTargetAtTime(sliderGain(s.master) * 0.82, t, 0.03);
+    this.music.gain.setTargetAtTime(sliderGain(s.music) * 0.82, t, 0.03);
     this.sfx.gain.setTargetAtTime(sliderGain(s.sfx), t, 0.03);
-    this.engine.gain.setTargetAtTime(sliderGain(s.sfx) * 0.8, t, 0.03);
+    this.engine.gain.setTargetAtTime(sliderGain(s.sfx) * 0.58, t, 0.03);
     this.ui.gain.setTargetAtTime(sliderGain(s.sfx) * 0.9, t, 0.03);
     this.voice.gain.setTargetAtTime(sliderGain(s.voice), t, 0.03);
   }

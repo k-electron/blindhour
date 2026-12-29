@@ -161,13 +161,13 @@ const squeal: Gen = (sr) => {
   let p1 = 0;
   let p2 = 0;
   for (let i = 0; i < b.length; i++) {
-    const w = wander(r(), 7) * 9;
-    const a = 1 + rough(r(), 45) * 3.5;
+    const w = wander(r(), 9) * 48;
+    const a = Math.max(0, 1 + rough(r(), 45) * 11);
     p1 += (TAU * 760 * (1 + w * 0.05)) / sr;
     p2 += (TAU * 1010 * (1 - w * 0.035)) / sr;
     b[i] =
       (Math.sin(p1) * 0.32 + Math.sin(p1 * 2.01) * 0.16 + Math.sin(p1 * 3.02) * 0.07 + Math.sin(p2) * 0.14) * a +
-      grit(r(), 1500) * 0.55;
+      grit(r(), 1500) * 0.8;
   }
   return normalize(loop(b, sr), 0.6);
 };
@@ -337,7 +337,7 @@ const ambSaltway = ambience(83, (b, sr, r) => {
   for (let i = 0; i < b.length; i++) {
     const t = i / sr;
     const swell = Math.max(0, Math.sin(TAU * t * 0.25)) ** 2;
-    b[i] += lp(r(), 500 + swell * 2400) * (0.07 + swell * 0.4);
+    b[i] += lp(r(), 320 + swell * 1100) * (0.06 + swell * 0.24);
   }
 });
 

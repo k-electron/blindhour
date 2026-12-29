@@ -9,7 +9,8 @@ declare function registerProcessor(name: string, ctor: new () => AudioWorkletPro
 
 type Message = { type: 'character'; character: EngineCharacter } | { type: 'shift'; up: boolean };
 
-class EngineProcessor extends AudioWorkletProcessor {
+// Passed inline (no class declaration) so hot-reload transforms leave this module alone.
+const processor = class extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     const p = (name: string, defaultValue: number) => ({
       name,
@@ -41,6 +42,6 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.dsp.process(out[0], out[1] ?? out[0], c);
     return true;
   }
-}
+};
 
-registerProcessor('blindhour-engine', EngineProcessor);
+registerProcessor('blindhour-engine', processor);

@@ -35,6 +35,8 @@ interface Profile {
   intakeHz: number;
   bankGain: number;
   level: number;
+  /** Extra gain near idle, where long pulses lose energy below the DC blocker. */
+  idleBoost: number;
 }
 
 const even = (n: number) => Array.from({ length: n }, (_, i) => (i * 720) / n);
@@ -64,6 +66,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 520,
     bankGain: 1,
     level: 0.9,
+    idleBoost: 1.2,
   },
   i6: {
     angles: even(6),
@@ -88,6 +91,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 430,
     bankGain: 0.92,
     level: 1.36,
+    idleBoost: 0.2,
   },
   v6: {
     angles: even(6),
@@ -112,6 +116,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 470,
     bankGain: 0.88,
     level: 1.45,
+    idleBoost: 0.2,
   },
   // Cross-plane: each bank sees uneven 90/180/270 gaps, the source of the V8 burble.
   v8: {
@@ -137,6 +142,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 300,
     bankGain: 0.78,
     level: 0.66,
+    idleBoost: 2.4,
   },
   flat6: {
     angles: even(6),
@@ -161,6 +167,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 700,
     bankGain: 0.82,
     level: 0.58,
+    idleBoost: 2.8,
   },
   // Odd-firing V10 (90/54 degrees) for the hollow howl.
   v10: {
@@ -186,6 +193,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 880,
     bankGain: 0.85,
     level: 1.45,
+    idleBoost: 0.7,
   },
   v12: {
     angles: even(12),
@@ -210,6 +218,7 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 1000,
     bankGain: 0.95,
     level: 1.15,
+    idleBoost: 0.9,
   },
   // Two rotors: two firings per output-shaft turn, long overlapping ports.
   rotary: {
@@ -235,10 +244,11 @@ const PROFILES: Record<Exclude<EngineCharacter, 'ev'>, Profile> = {
     intakeHz: 760,
     bankGain: 1,
     level: 0.68,
+    idleBoost: 1.6,
   },
 };
 
-class Band {
+const Band = class {
   b0 = 0;
   a1 = 0;
   a2 = 0;
@@ -266,7 +276,7 @@ class Band {
   reset(): void {
     this.x1 = this.x2 = this.y1 = this.y2 = 0;
   }
-}
+};
 
 const PIPE_LEN = 2048;
 const PIPE_MASK = PIPE_LEN - 1;
@@ -281,7 +291,10 @@ export interface EngineControls {
   turbo: number;
 }
 
-export class EngineDsp {
+// Class expressions, not declarations: the dev server's hot-reload transform registers declared
+// classes against `self`, which does not exist inside an AudioWorklet.
+export type EngineDsp = InstanceType<typeof EngineDsp>;
+export const EngineDsp = class {
   private sr: number;
   private character: EngineCharacter = 'i4';
   private p: Profile = PROFILES.i4;
@@ -416,7 +429,11 @@ export class EngineDsp {
     const noise = p.noise * (0.45 + 0.75 * load);
     const drive = p.drive * (0.55 + 0.75 * load);
     const norm = 1 / Math.tanh(Math.max(0.6, drive * 0.8));
-    const gain = p.level * (0.66 + 0.34 * load) * (0.78 + 0.22 * Math.min(1, rn));
+    const gain =
+      p.level *
+      (0.66 + 0.34 * load) *
+      (0.78 + 0.22 * Math.min(1, rn)) *
+      (1 + p.idleBoost * idleness * (1 - 0.6 * load));
     const intakeGain = p.intake * load * load * Math.min(1, rn + 0.15);
     const limiting = c.rpm >= c.redline - span * 0.012 && target > 0.6;
     const boostTarget = c.turbo > 0 ? load * Math.min(1, rn * 1.5) : 0;
@@ -578,14 +595,14 @@ export class EngineDsp {
         Math.sin(tau * e[2] + 2 * Math.sin(tau * e[0])) * 0.055 +
         Math.sin(tau * e[3]) * 0.03 * pull;
       const inverter = Math.sin(tau * e[4]) * Math.sin(tau * e[0]) * 0.02 * this.load;
-      const hum = Math.sin(tau * e[0] * 0.5) * 0.05 * (1 - rn);
+      const hum = Math.sin(tau * e[0] * 0.5) * 0.022 * (1 - rn);
       const air = this.intakeBand.run(this.rand()) * (0.05 + 0.2 * rn * pull);
       const y = softClip((whine * pull * move + inverter + hum + air * move) * 1.85);
       left[i] = y;
       right[i] = y;
     }
   }
-}
+};
 
 function softClip(x: number): number {
   if (x > 0.7) return 0.7 + 0.28 * Math.tanh((x - 0.7) / 0.28);
