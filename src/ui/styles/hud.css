@@ -660,14 +660,13 @@
 }
 
 /* ---------- lesson highlight: point at the actual control ---------- */
-.goal-throttle [data-touch="throttle"],
-.goal-steer [data-touch="left"],
-.goal-steer [data-touch="right"],
-.goal-steer [data-touch="slider"],
-.goal-brake [data-touch="brake"],
-.goal-drift [data-touch="handbrake"],
-.goal-nitro [data-touch="nitro"],
-.goal-nitro .nitro-label,
+.goal-throttle [data-touch="throttle"]::before,
+.goal-steer [data-touch="left"]::before,
+.goal-steer [data-touch="right"]::before,
+.goal-steer [data-touch="slider"]::before,
+.goal-brake [data-touch="brake"]::before,
+.goal-drift [data-touch="handbrake"]::before,
+.goal-nitro [data-touch="nitro"]::before,
 .goal-gps .mapbox canvas,
 .goal-bank .mapbox canvas {
   outline: 3px solid var(--cyan);
@@ -677,6 +676,9 @@
 .goal-gps .mapbox canvas,
 .goal-bank .mapbox canvas {
   border-radius: 50%;
+}
+.goal-nitro .nitro-label {
+  animation: breathe 0.9s infinite;
 }
 @keyframes point {
   50% {
@@ -961,7 +963,7 @@
   font-size: var(--lg);
 }
 .dev-touch .topmid {
-  width: min(22rem, 34vw);
+  width: min(20rem, 31vw);
   gap: 0.375rem;
 }
 .dev-touch .objective.on {
