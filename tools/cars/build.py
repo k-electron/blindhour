@@ -8,6 +8,7 @@ Needs numpy only (the Blender python has it). Compression runs through
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -51,18 +52,54 @@ ORDER = ['body', 'glass', 'trim', 'chrome', 'head', 'tail', 'interior', 'lightba
          'spoiler_1', 'spoiler_2', 'spoiler_3', 'kit_1', 'kit_2']
 
 
+def physics_dims():
+    """hx, hy, hz, wheelBase, track, wheelRadius per mesh, from the sim's own table so the two agree."""
+    text = (ROOT / 'src/content/cars.ts').read_text()
+    return {m[0]: [float(v) for v in m[1].split(',')] for m in re.findall(r'(\w+): dims\(([\d., ]+)\)', text)}
+
+
+def fit(car, lod, w, target):
+    """Stretch the finished model so axles, ends, width and roof match the collision box exactly."""
+    hx, hy, hz, wb, track, r = target
+    lo, hi = car.bounds
+    zk = [lo[2], w['zr'], w['zf'], hi[2]]
+    zt = [-hz, -wb / 2, wb / 2, hz]
+    sx, sy = hx / hi[0], 2 * hy / hi[1]
+
+    def warp(p, n, t):
+        q = np.stack([p[:, 0] * sx, p[:, 1] * sy, np.interp(p[:, 2], zk, zt)], 1)
+        below, above = p[:, 2] < zk[0], p[:, 2] > zk[-1]
+        q[below, 2] = p[below, 2] - zk[0] + zt[0]
+        q[above, 2] = p[above, 2] - zk[-1] + zt[-1]
+        sz = np.full(len(p), (zt[2] - zt[1]) / (zk[2] - zk[1]))
+        sz = np.where(p[:, 2] < zk[1], (zt[1] - zt[0]) / (zk[1] - zk[0]), sz)
+        sz = np.where(p[:, 2] > zk[2], (zt[3] - zt[2]) / (zk[3] - zk[2]), sz)
+        m = n / np.stack([np.full(len(p), sx), np.full(len(p), sy), sz], 1)
+        return q, m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9), t
+
+    for key, chunks in car.mesh.chunks.items():
+        car.mesh.chunks[key] = [warp(*c) for c in chunks]
+    lod = {k: [warp(*c) for c in v] for k, v in lod.items()}
+    return lod, dict(w, zf=wb / 2, zr=-wb / 2, r=r, track=track)
+
+
 def material(g, name):
     return g.material(name, **MATS[name])
 
 
 def write_car(name, raw):
     d = DESIGNS[name]
+    target = physics_dims().get(name)
+    if target:
+        d = dict(d, wheels=dict(d['wheels'], r=target[5]))
     car = Car(name, d)
     lod = car.build()
     mesh = car.mesh
+    w = d['wheels']
+    if target:
+        lod, w = fit(car, lod, w, target)
     every = np.vstack([mesh.merged(n, m)[0] for n, m in mesh.keys() if not n.startswith(('spoiler', 'kit'))])
     lo, hi = every.min(axis=0), every.max(axis=0)
-    w = d['wheels']
     half_w = max(hi[0], -lo[0])
 
     def uvs(p):

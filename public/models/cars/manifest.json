@@ -33,56 +33,164 @@
  },
  "cars": {
   "hatch": {
-   "length": 4.182,
-   "width": 2.149,
-   "bodyWidth": 2.149,
-   "height": 1.472,
-   "wheelBase": 2.6,
-   "track": 1.55,
-   "wheelRadius": 0.325,
+   "length": 4.053,
+   "width": 2.11,
+   "bodyWidth": 2.11,
+   "height": 1.496,
+   "wheelBase": 2.54,
+   "track": 1.54,
+   "wheelRadius": 0.31,
    "wheelWidth": 0.23,
    "zMin": -2.033,
-   "zMax": 2.15,
+   "zMax": 2.02,
    "triangles": {
-    "lod0": 22426,
+    "lod0": 22346,
     "addons": 3278,
-    "lod1": 2748
+    "lod1": 2768
    },
    "kind": "player"
   },
   "coupe": {
-   "length": 4.483,
-   "width": 2.033,
-   "bodyWidth": 2.033,
-   "height": 1.283,
-   "wheelBase": 2.55,
-   "track": 1.52,
-   "wheelRadius": 0.32,
+   "length": 4.485,
+   "width": 2.018,
+   "bodyWidth": 2.018,
+   "height": 1.32,
+   "wheelBase": 2.6,
+   "track": 1.58,
+   "wheelRadius": 0.33,
    "wheelWidth": 0.235,
-   "zMin": -2.255,
-   "zMax": 2.229,
+   "zMin": -2.245,
+   "zMax": 2.24,
    "triangles": {
-    "lod0": 24240,
+    "lod0": 24288,
     "addons": 3278,
-    "lod1": 2780
+    "lod1": 2800
    },
    "kind": "player"
   },
   "super": {
-   "length": 4.509,
-   "width": 2.19,
-   "bodyWidth": 2.19,
+   "length": 4.48,
+   "width": 2.148,
+   "bodyWidth": 2.148,
    "height": 1.16,
-   "wheelBase": 2.68,
+   "wheelBase": 2.66,
    "track": 1.68,
    "wheelRadius": 0.34,
    "wheelWidth": 0.29,
-   "zMin": -2.14,
-   "zMax": 2.369,
+   "zMin": -2.24,
+   "zMax": 2.24,
    "triangles": {
-    "lod0": 21626,
+    "lod0": 21624,
     "addons": 3278,
     "lod1": 2612
+   },
+   "kind": "player"
+  },
+  "coupe2": {
+   "length": 4.395,
+   "width": 2.029,
+   "bodyWidth": 2.029,
+   "height": 1.28,
+   "wheelBase": 2.55,
+   "track": 1.6,
+   "wheelRadius": 0.33,
+   "wheelWidth": 0.255,
+   "zMin": -2.2,
+   "zMax": 2.195,
+   "triangles": {
+    "lod0": 23028,
+    "addons": 3278,
+    "lod1": 2516
+   },
+   "kind": "player"
+  },
+  "sedan": {
+   "length": 4.814,
+   "width": 2.158,
+   "bodyWidth": 2.158,
+   "height": 1.44,
+   "wheelBase": 2.8,
+   "track": 1.58,
+   "wheelRadius": 0.33,
+   "wheelWidth": 0.24,
+   "zMin": -2.414,
+   "zMax": 2.4,
+   "triangles": {
+    "lod0": 23650,
+    "addons": 3278,
+    "lod1": 2674
+   },
+   "kind": "player"
+  },
+  "muscle": {
+   "length": 4.934,
+   "width": 2.015,
+   "bodyWidth": 2.015,
+   "height": 1.36,
+   "wheelBase": 2.86,
+   "track": 1.62,
+   "wheelRadius": 0.35,
+   "wheelWidth": 0.26,
+   "zMin": -2.474,
+   "zMax": 2.46,
+   "triangles": {
+    "lod0": 23346,
+    "addons": 3278,
+    "lod1": 2704
+   },
+   "kind": "player"
+  },
+  "muscle2": {
+   "length": 4.852,
+   "width": 2.108,
+   "bodyWidth": 2.108,
+   "height": 1.34,
+   "wheelBase": 2.8,
+   "track": 1.64,
+   "wheelRadius": 0.35,
+   "wheelWidth": 0.28,
+   "zMin": -2.432,
+   "zMax": 2.42,
+   "triangles": {
+    "lod0": 23028,
+    "addons": 3278,
+    "lod1": 2776
+   },
+   "kind": "player"
+  },
+  "super2": {
+   "length": 4.605,
+   "width": 2.05,
+   "bodyWidth": 2.05,
+   "height": 1.18,
+   "wheelBase": 2.7,
+   "track": 1.68,
+   "wheelRadius": 0.34,
+   "wheelWidth": 0.29,
+   "zMin": -2.305,
+   "zMax": 2.3,
+   "triangles": {
+    "lod0": 21886,
+    "addons": 3278,
+    "lod1": 2796
+   },
+   "kind": "player"
+  },
+  "hyper": {
+   "length": 4.64,
+   "width": 2.12,
+   "bodyWidth": 2.12,
+   "height": 1.12,
+   "wheelBase": 2.72,
+   "track": 1.7,
+   "wheelRadius": 0.35,
+   "wheelWidth": 0.3,
+   "zMin": -2.32,
+   "zMax": 2.32,
+   "triangles": {
+    "lod0": 22380,
+    "addons": 3278,
+    "lod1": 3092
    },
    "kind": "player"
   }

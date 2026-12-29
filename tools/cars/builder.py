@@ -114,6 +114,8 @@ class Car:
         pa = self.patch(d.get('nu', 84), d.get('nk', 34))
         N = pa.normals()
         self.pa = pa
+        used = np.unique(pa.T[pa.L != pa.label('hole')])
+        self.bounds = (pa.P[used].min(axis=0), pa.P[used].max(axis=0))
 
         def emit(label, node, mat, depth=0.0, wall=None, cover=False):
             tri = pa.faces(label)
