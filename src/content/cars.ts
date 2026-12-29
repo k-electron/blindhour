@@ -550,7 +550,7 @@ const STORY: Entry[] = [
     blurb: 'Finished at last by the three people who knew what she meant. It turns in like it has been waiting.',
   },
   {
-    id: 'keeper-dov',
+    id: 'dov-car',
     make: 'Kestrel',
     model: 'Pinball Special',
     cls: 'C',
@@ -581,7 +581,7 @@ const STORY: Entry[] = [
     blurb: "Dov's hatch. Every panel has been replaced at least once. Two of them came off a kebab van.",
   },
   {
-    id: 'keeper-greta',
+    id: 'greta-car',
     make: 'Brannock',
     model: 'Ballast',
     cls: 'B',
@@ -604,7 +604,7 @@ const STORY: Entry[] = [
     blurb: "Greta's freight hauler. Two tons of steel that shove through trouble without spilling her coffee.",
   },
   {
-    id: 'keeper-cassius',
+    id: 'cassius-car',
     make: 'Aurelio',
     model: 'Tenfold',
     cls: 'A',
@@ -627,7 +627,7 @@ const STORY: Entry[] = [
     blurb: 'Gold chrome, sponsor decals and a speaker system. Leased, though Cassius would rather you did not ask.',
   },
   {
-    id: 'keeper-yuna',
+    id: 'yuna-car',
     make: 'Sunaga',
     model: 'Metronome',
     cls: 'A',
@@ -658,7 +658,7 @@ const STORY: Entry[] = [
     blurb: 'Set up over eight years of nights on one road. It does nothing sudden and loses nothing.',
   },
   {
-    id: 'keeper-rusk',
+    id: 'rusk-car',
     make: 'Night Division',
     model: 'Lead Interceptor',
     cls: 'S',
