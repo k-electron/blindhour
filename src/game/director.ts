@@ -23,8 +23,16 @@ export function nextBeat(
     if (save.beats.includes(b.id)) continue;
     const w = b.when;
     if (b.chapter > save.chapter) continue;
-    if ((w.trigger ?? 'roam') !== trigger) continue;
-    if (w.eventId && w.eventId !== eventId) continue;
+    // A post-event beat missed on the results screen (closed tab) plays later while roaming.
+    const missed =
+      trigger === 'roam' &&
+      w.trigger === 'post-event' &&
+      !!(w.eventId || w.wins) &&
+      (!w.eventId || hasWon(save, w.eventId));
+    if (!missed) {
+      if ((w.trigger ?? 'roam') !== trigger) continue;
+      if (w.eventId && w.eventId !== eventId) continue;
+    }
     if (w.level && save.level < w.level) continue;
     if (w.beats?.some((id) => !save.beats.includes(id))) continue;
     if (w.wins?.some((id) => !hasWon(save, id))) continue;
