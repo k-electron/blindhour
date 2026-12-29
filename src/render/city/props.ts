@@ -502,6 +502,12 @@ export class Props {
   private p = new Vector3();
   private sc = new Vector3();
 
+  private casters: InstancedMesh[] = [];
+
+  setShadows(on: boolean): void {
+    for (const m of this.casters) m.castShadow = m.receiveShadow = on;
+  }
+
   constructor(world: World, mats: PropMaterials, neon: SignCell[], shadows: boolean) {
     this.world = world;
     const n = world.props.length;
@@ -572,6 +578,7 @@ export class Props {
       mesh.count = 0;
       mesh.castShadow = shadows && !!o.cast;
       mesh.receiveShadow = shadows && !!o.cast;
+      if (o.cast) this.casters.push(mesh);
       mesh.name = `prop:${key}`;
       let variant: InstancedBufferAttribute | null = null;
       if (o.variant) {

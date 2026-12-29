@@ -267,6 +267,10 @@ export class Breakers {
     }
   }
 
+  setShadows(on: boolean): void {
+    for (const b of this.list) for (const p of b.parts) p.mesh.castShadow = p.mesh.receiveShadow = on;
+  }
+
   dispose(): void {
     for (const b of this.list) for (const p of b.parts) p.mesh.geometry.dispose();
     this.list.length = 0;

@@ -166,7 +166,7 @@ export function preset(time: TimeOfDay, weather: Weather): Preset {
     p.rain = 1;
   } else if (weather === 'fog') {
     // lit murk: lamps and signs tint the air, and the sky closes down to meet it
-    p.fog = dull(p.fog, 0.2, 1.45);
+    p.fog = dull(p.fog, 0.2, p.night > 0.5 ? 2.4 : 1.45);
     p.horizon = p.fog;
     p.zenith = dull(p.zenith, 0.4, 1.3);
     p.sunPower *= 0.55;
@@ -229,18 +229,15 @@ export class Atmosphere {
     this.sky.scale.setScalar(5000);
 
     const s = this.sun;
-    s.castShadow = shadows;
-    if (shadows) {
-      s.shadow.mapSize.set(mapSize, mapSize);
-      const c = s.shadow.camera;
-      c.near = 10;
-      c.far = 520;
-      c.left = c.bottom = -this.shadowSpan;
-      c.right = c.top = this.shadowSpan;
-      s.shadow.bias = -0.0004;
-      s.shadow.normalBias = 0.6;
-      s.shadow.radius = 2.5;
-    }
+    const c = s.shadow.camera;
+    c.near = 10;
+    c.far = 520;
+    c.left = c.bottom = -this.shadowSpan;
+    c.right = c.top = this.shadowSpan;
+    s.shadow.bias = -0.0004;
+    s.shadow.normalBias = 0.6;
+    s.shadow.radius = 2.5;
+    this.setShadows(shadows ? mapSize : 0);
 
     const env = new DataTexture(this.envData, ENV_W, ENV_H, RGBAFormat, HalfFloatType);
     env.mapping = EquirectangularReflectionMapping;
@@ -261,6 +258,16 @@ export class Atmosphere {
     this.fogNode = fog(colour, factor);
     this.apply();
     this.paintEnvironment();
+  }
+
+  /** Map size of the one shadow the sun casts, or 0 for none. */
+  setShadows(size: number): void {
+    const s = this.sun;
+    s.castShadow = size > 0;
+    if (!size || s.shadow.mapSize.x === size) return;
+    s.shadow.mapSize.set(size, size);
+    s.shadow.map?.dispose();
+    s.shadow.map = null;
   }
 
   set(time: TimeOfDay, weather: Weather, instant: boolean): void {

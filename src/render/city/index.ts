@@ -452,7 +452,9 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       const interiors = config.interiors;
       config = CONFIG[next];
       renderer.shadowMap.enabled = shadows();
-      atmosphere.sun.castShadow = shadows();
+      atmosphere.setShadows(config.shadow);
+      props.setShadows(shadows());
+      breakers.setShadows(shadows());
       if (interiors !== config.interiors) {
         mats.facade.dispose();
         mats.facade = facadeMaterial(shared, config.interiors);
