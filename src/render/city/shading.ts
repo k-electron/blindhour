@@ -91,6 +91,18 @@ export const skyColor = Fn(([dir]: N[]) => {
   return mix(base, U.fogColor, smoothstep(0.02, -0.12, y));
 });
 
+/**
+ * How hard the player's headlights hit something at `pos`: retroreflective paint, studs, posts and
+ * signs light up with this, so the road reads at speed without flattening the night.
+ */
+export const retro = Fn(([pos]: N[]) => {
+  const d = pos.xz.sub(cameraPosition.xz);
+  const dist = max(length(d), 0.1);
+  return smoothstep(190, 45, dist)
+    .mul(smoothstep(0.55, 0.9, dot(d.div(dist), U.ahead)))
+    .mul(smoothstep(0.15, 0.95, U.night));
+});
+
 /** Cheap azimuth, used by the sky for clouds and city silhouettes. */
 export const azimuth = (dir: N): N => atan(dir.x, dir.z);
 

@@ -238,7 +238,7 @@ export class RoadNet {
 
   private guardRail(S: Sample[], lat: number, g: Geo): void {
     const steel = paint(0.22, 0.23, 0.25);
-    const red = paint(0.3, 0.02, 0.02, 0.7, MODE.always, 1, 0.08, 0.05);
+    const red = paint(0.3, 0.02, 0.02, 2.4, MODE.retro, 1, 0.1, 0.05);
     const pt = (p: Sample, h: number): V3 => [p.x - p.tz * lat, p.y + h, p.z + p.tx * lat];
     let post = 0;
     for (let i = 0; i < S.length - 1; i++) {

@@ -7,7 +7,7 @@ import {
   MeshLambertNodeMaterial,
   type Texture,
 } from 'three/webgpu';
-import { azimuth, band, hash21, hash22, lightAt, pulse, type Shared, skyColor, streaks } from './shading';
+import { azimuth, band, hash21, hash22, lightAt, pulse, retro, type Shared, skyColor, streaks } from './shading';
 import { maskTexture, U } from './state';
 import {
   abs,
@@ -47,7 +47,7 @@ import {
 } from './tsl';
 
 /** Values of the aMode attribute on furniture geometry. */
-export const MODE = { solid: 0, lamp: 1, amber: 2, always: 3, chase: 4, day: 5 };
+export const MODE = { solid: 0, lamp: 1, amber: 2, always: 3, chase: 4, day: 5, retro: 6 };
 
 /**
  * Posts, barriers, trees, bridges, set-pieces. Vertex colour, a glow colour that lamps and signals
@@ -74,10 +74,15 @@ export function furnitureMaterial(s: Shared, double = false): MeshLambertNodeMat
   const lamp = step(abs(mode.sub(MODE.lamp)), 0.25);
   const amber = step(abs(mode.sub(MODE.amber)), 0.25);
   const chase = step(abs(mode.sub(MODE.chase)), 0.25);
+  const reflector = step(abs(mode.sub(MODE.retro)), 0.25);
   const power = mix(
-    mix(mix(float(1), U.night, lamp), blink.mul(0.9).add(0.1), amber),
-    step(0.5, fract(U.time.mul(1.6).sub(positionWorld.x.add(positionWorld.z).mul(0.12)))).add(0.15),
-    chase,
+    mix(
+      mix(mix(float(1), U.night, lamp), blink.mul(0.9).add(0.1), amber),
+      step(0.5, fract(U.time.mul(1.6).sub(positionWorld.x.add(positionWorld.z).mul(0.12)))).add(0.15),
+      chase,
+    ),
+    retro(positionWorld).add(0.05),
+    reflector,
   );
   const day = step(abs(mode.sub(MODE.day)), 0.25);
   const own = glow.xyz.mul(max(glow.w, 0)).mul(mix(power, float(1).sub(U.night), day));
@@ -348,7 +353,12 @@ export function haloMaterial(): MeshBasicNodeMaterial {
     const lamp = step(abs(vCol.w.sub(MODE.lamp)), 0.25);
     const blink = step(0.5, fract(U.time.mul(0.8)));
     const slow = step(0.82, fract(U.time.mul(0.5)));
-    const power = mix(mix(mix(float(1), U.night, lamp), blink, amber), slow.mul(0.9).add(0.1), beacon);
+    const reflector = step(abs(vCol.w.sub(MODE.retro)), 0.25);
+    const power = mix(
+      mix(mix(mix(float(1), U.night, lamp), blink, amber), slow.mul(0.9).add(0.1), beacon),
+      retro(centre),
+      reflector,
+    );
     const haze = vDist.mul(U.fogDensity).mul(0.55);
     const fade = float(1).div(haze.mul(haze).add(1));
     return vCol.xyz

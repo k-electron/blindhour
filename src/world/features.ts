@@ -780,7 +780,19 @@ export function buildFeatures(input: FeatureInput): Features {
     const hw = e.width / 2;
     const district = e.district;
     const wild = e.cls === 'mountain' || e.cls === 'dirt';
-    const lampStep = e.cls === 'highway' ? 46 : e.cls === 'alley' ? 22 : wild ? 90 : district === 'ridge' ? 70 : 33;
+    // mountain lamps stand close enough that the next pool always shows where the road goes
+    const lampStep =
+      e.cls === 'highway'
+        ? 46
+        : e.cls === 'alley'
+          ? 22
+          : e.cls === 'mountain'
+            ? 44
+            : wild
+              ? 90
+              : district === 'ridge'
+                ? 70
+                : 33;
     let lampAt = lampStep * 0.4;
     let decorAt = 9;
     let nLamp = e.id & 1;

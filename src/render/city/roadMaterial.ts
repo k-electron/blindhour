@@ -1,6 +1,6 @@
 /** Carriageways, junction pads and pavements: markings, wear, puddles, lamp pools and reflections. */
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { band, hash21, hash22, lightAt, pulse, type Shared, streaks } from './shading';
+import { band, hash21, hash22, lightAt, pulse, retro, type Shared, streaks } from './shading';
 import { U } from './state';
 import {
   abs,
@@ -135,7 +135,9 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
     const divider = band(toLane, 0.07, wx)
       .mul(between)
       .mul(pulse(along.div(9), 0.4, ws.div(9)));
-    const edge = band(abs(lat).sub(hw.sub(0.45)), 0.07, wx);
+    // open roads get fatter edge lines that never thin below what the eye can follow
+    const fast = max(step(cls, 0.5), band(cls.sub(4), 0.5, float(0.01)));
+    const edge = band(abs(lat).sub(hw.sub(0.45)), mix(float(0.07), max(float(0.11), min(wx.mul(0.45), 0.3)), fast), wx);
     // zebra, stop line and lane arrows before junctions
     const zebraBars = pulse(lat.div(1.1), 0.5, wx.div(1.1));
     const inZebra = max(atStart.mul(band(along.sub(2.4), 1.5, ws)), atEnd.mul(band(toEnd.sub(2.4), 1.5, ws))).mul(
@@ -155,7 +157,7 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
       .mul(arrowOn)
       .mul(step(0.5, big.add(step(1.5, lanes))));
     const white = max(max(divider, edge).mul(clear), max(max(inZebra.mul(zebraBars), stopLine), arrow).mul(marked));
-    const wear = smoothstep(0.12, 0.55, mid.w.add(fine.x.mul(0.45)).sub(rut.mul(0.25)));
+    const wear = max(smoothstep(0.12, 0.55, mid.w.add(fine.x.mul(0.45)).sub(rut.mul(0.25))), fast.mul(0.65));
     const paint = max(yellow, white).mul(mix(0.35, 1, wear));
     const paintCol = mix(vec3(0.62, 0.62, 0.58), vec3(0.75, 0.44, 0.03), step(white, yellow));
     albedo.assign(mix(albedo, paintCol, paint));
@@ -219,11 +221,27 @@ export function roadMaterial(s: Shared): MeshStandardNodeMaterial {
     const glow = albedo.mul(irr).mul(5).toVar();
     glow.addAssign(paintCol.mul(paint).mul(irr).mul(0.35));
     glow.addAssign(irr.mul(U.wet).mul(0.018)); // sheen of the wet film itself
-    // reflective studs down the centre of fast roads
-    const stud = band(lat, 0.07, wx)
-      .mul(band(fract(along.div(12)).sub(0.5).mul(12), 0.09, ws))
-      .mul(step(cls, 0.5));
-    glow.addAssign(vec3(1, 0.62, 0.2).mul(stud).mul(U.night).mul(1.4));
+    // headlights: retroreflective paint, a wash on open tarmac, and cat's eyes on fast roads
+    const beam = retro(p);
+    glow.addAssign(paintCol.mul(paint).mul(beam).mul(fast.mul(0.11).add(0.09)));
+    const near = smoothstep(75, 10, length(p.sub(cameraPosition)));
+    glow.addAssign(albedo.add(0.006).mul(beam).mul(near).mul(fast).mul(1.05));
+    const dotW = max(float(0.08), min(wx.mul(0.8), 0.22));
+    const dotS = max(float(0.11), min(ws.mul(0.8), 0.9));
+    const every = (n: number, shift: number) => band(fract(along.add(shift).div(n)).sub(0.5).mul(n), dotS, ws);
+    const centre = band(lat, dotW, wx);
+    const lanes2 = band(toLane, dotW, wx).mul(between);
+    const verge = band(abs(lat).sub(hw.sub(0.18)), dotW, wx);
+    const studs = vec3(1, 0.62, 0.14)
+      .mul(centre.mul(every(12, 0)))
+      .add(vec3(0.75, 0.85, 1).mul(lanes2.mul(every(18, 4.5))))
+      .add(vec3(1, 0.2, 0.08).mul(verge.mul(every(12, 6))));
+    glow.addAssign(
+      studs
+        .mul(fast)
+        .mul(isLane)
+        .mul(beam.mul(3.2).add(U.night.mul(0.12))),
+    );
 
     If(U.night.greaterThan(0.02), () => {
       const view = normalize(cameraPosition.sub(p));

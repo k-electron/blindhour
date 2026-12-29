@@ -37,6 +37,7 @@ import {
 import { Props } from './props';
 import { roadMaterial } from './roadMaterial';
 import { furnitureGeo, RoadNet, roadGeo } from './roads';
+import { buildRoadside, planRoadside } from './roadside';
 import type { Shared } from './shading';
 import { halos, landmarks, skyline } from './skyline';
 import { GRID, maskData, maskTexture, U } from './state';
@@ -219,6 +220,8 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   const breakers = new Breakers(world, mats.furniture, shadows());
   for (const e of breakers.emitters) field.add(e);
   haloList.push(...breakers.halos);
+  const roadside = planRoadside(world, net);
+  haloList.push(...roadside.halos);
   group.add(breakers.group);
   group.add(landmarks(world, net, mats.furniture, haloList));
 
@@ -288,6 +291,8 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     const deck = furnitureGeo();
     for (const id of cell.edges) {
       net.edge(id, road, deck, noLight);
+      const beside = roadside.items.get(id);
+      if (beside) buildRoadside(beside, deck);
       yield;
     }
     for (const id of cell.nodes) {
@@ -472,6 +477,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       field.stream(camera.position.x, camera.position.z, 1);
       field.select(camera, config.reflections, 1);
       camera.getWorldDirection(forward);
+      U.ahead.value.set(forward.x, forward.z).normalize();
       atmosphere.update(
         dt,
         camera,

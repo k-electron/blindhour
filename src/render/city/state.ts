@@ -1,5 +1,5 @@
 /** Uniforms shared by every city material. One set per page: the game has one city. */
-import { Color, DataTexture, NearestFilter, RGFormat, Vector3, Vector4 } from 'three/webgpu';
+import { Color, DataTexture, NearestFilter, RGFormat, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { uniform, uniformArray } from './tsl';
 
 export const GRID = 25; // chunks per side: ceil(WORLD_HALF * 2 / CHUNK)
@@ -7,6 +7,8 @@ export const MAX_REFLECT = 40;
 
 export const U = {
   time: uniform(0),
+  /** Camera heading on the ground plane: what the headlights point at. */
+  ahead: uniform(new Vector2(0, 1)),
   /** 0 full daylight .. 1 the dead of night. Drives lamps, windows, neon. */
   night: uniform(1),
   /** Road wetness 0..1. */
