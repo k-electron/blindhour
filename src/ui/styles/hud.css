@@ -586,10 +586,7 @@
 
 /* ---------- phone calls and messages ---------- */
 .call {
-  position: absolute;
-  left: var(--pl);
-  bottom: calc(var(--pb) + 17.5rem);
-  width: 25rem;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -598,14 +595,8 @@
   background: linear-gradient(90deg, rgba(9, 7, 18, 0.93), rgba(9, 7, 18, 0.7)) !important;
   font-family: var(--text) !important;
   font-style: normal;
-  animation: toast-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: rise 0.3s ease-out;
   text-align: left;
-}
-@keyframes toast-left {
-  from {
-    transform: translateX(-2rem);
-    opacity: 0;
-  }
 }
 .call-head {
   white-space: nowrap;
@@ -885,10 +876,6 @@
   .gear b {
     font-size: 1.5rem;
   }
-  .call {
-    bottom: calc(var(--pb) + 12rem);
-    width: 20rem;
-  }
   .call-line {
     font-size: var(--sm);
   }
@@ -1051,9 +1038,7 @@
   display: none;
 }
 .dev-touch .call {
-  position: static;
   display: block;
-  width: 100%;
   padding: 0.25rem 0.75rem 0.375rem !important;
   text-align: left;
 }

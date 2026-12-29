@@ -348,7 +348,7 @@ export function Hud({ event }: { event: EventDef | null }) {
           <span />
         </p>
         <Tutorial />
-        {touch && <Call />}
+        <Call />
         {touch && <Toasts />}
       </div>
 
@@ -427,7 +427,6 @@ export function Hud({ event }: { event: EventDef | null }) {
         </button>
       </div>
 
-      {!touch && <Call />}
       {touch && <TouchControls />}
     </div>
   );

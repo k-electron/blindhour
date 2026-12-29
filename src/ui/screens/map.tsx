@@ -72,6 +72,8 @@ export function MapScreen() {
   const view = useRef({ x: store.hud.x, z: store.hud.z, zoom: 0.28, dirty: true });
   const [filters, setFilters] = useState<Set<Filter>>(() => new Set<Filter>(['events', 'garages', 'shops', 'speed']));
   const [sel, setSel] = useState<Pin | null>(null);
+  // Same figures as the briefing: dusk pays more cash and less rep.
+  const dusk = save?.timeOfDay === 'dusk';
 
   const all = world ? pins(world, available, save?.medals ?? {}, save?.found ?? [], filters) : [];
   const state = useRef({ all, sel });
@@ -355,7 +357,7 @@ export function MapScreen() {
               <>
                 <p>{EVENT_TYPES[e.type].how}</p>
                 <p class="meta">
-                  {money(e.cash)} · {num(e.rep)} rep
+                  {money(Math.round(e.cash * (dusk ? 1.5 : 1)))} · {num(Math.round(e.rep * (dusk ? 0.5 : 1)))} rep
                   {save?.medals[e.id] ? ` · best: ${MEDALS[save.medals[e.id]!]}` : ''}
                 </p>
               </>
