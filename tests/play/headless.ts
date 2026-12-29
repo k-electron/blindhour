@@ -57,7 +57,9 @@ const audio: GameAudio = {
   update: noop,
   setMood: noop,
   ui: noop,
-  speak: async () => undefined,
+  // Resolved on the spot: a real promise would not settle inside a synchronous run of frames, and no call would end.
+  // biome-ignore lint/suspicious/noThenProperty: a thenable that resolves synchronously is the point.
+  speak: () => ({ then: (done: () => void) => done() }) as unknown as Promise<void>,
   stopSpeech: noop,
 };
 const input = {

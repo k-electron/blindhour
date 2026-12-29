@@ -63,6 +63,13 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
         if (game.currentSave()!.cars[game.currentSave()!.activeCar]!.upgrades[slot] === level) game.buyUpgrade(slot);
   };
 
+  /** Start an event and let its cutscene and ghost loading finish. */
+  const start = async (id: string) => {
+    game.startEvent(id);
+    if (store.screen.value === 'cutscene') game.skipCutscene();
+    await settle();
+  };
+
   game.newGame('Ada');
   await settle();
   const tries: Record<string, number> = {};
@@ -70,11 +77,18 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
   const chapters: Record<number, { events: number; lost: number; minutes: number; cash: number; level: number }> = {};
   const limit = Number(process.env.PLAY_EVENTS ?? 140);
   let paleChecked = false;
+  let idle = 0;
   let paleDrift = Number.POSITIVE_INFINITY;
 
   for (let turn = 1; turn <= limit && !hasWon(game.currentSave()!, 'final-pale'); turn++) {
     const before = clock;
-    run(6);
+    // Drive about until the phone goes quiet and nobody is after us.
+    const quiet = () =>
+      !game.narrator.busy && store.screen.value === 'drive' && game.sim.state.pursuit.phase === 'none';
+    run(5);
+    run(180, quiet);
+    run(5);
+    run(180, quiet);
     const save = game.currentSave()!;
     const chapter = save.chapter;
     // Follow the on-screen objective; after repeated failures go and do something else first.
@@ -85,15 +99,18 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
     const elsewhere = open[0] !== undefined && (tries[open[0]] ?? 0) < 4;
     const id = goal && ((tries[goal] ?? 0) % 6 !== 5 || !elsewhere) ? goal : (open[0] ?? goal);
     if (!id) {
+      // "The crew will call": keep driving until they do.
+      run(30);
+      if (++idle < 10) continue;
       log.push(`Nothing to do in chapter ${chapter}: ${store.objective.value?.text}`);
       break;
     }
+    idle = 0;
 
     // The first time the final is offered: is the Pale Car really replaying the line this player recorded?
     if (id === 'final-pale' && !paleChecked) {
       paleChecked = true;
-      game.startEvent(id);
-      await settle();
+      await start(id);
       run(20, () => (game.sim.state.run?.time ?? 0) > 8);
       const track = GHOST_SOURCES.map((s) => ghosts.get(s)).find(Boolean);
       const pale = game.sim.state.agents.find((a) => a.alive && a.kind === 'rival');
@@ -106,14 +123,12 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
           paleDrift = Math.min(paleDrift, Math.hypot(at.x - pale.car.x, at.z - pale.car.z));
         }
       }
-      console.error('PALEDBG', [...ghosts.keys()], pale?.name, game.sim.state.run?.time, store.screen.value, paleDrift, game.sim.state.agents.filter((a) => a.alive && a.kind !== 'traffic').map((a) => a.kind + a.name));
       game.quitEvent();
       run(4);
     }
 
     tries[id] = (tries[id] ?? 0) + 1;
-    game.startEvent(id);
-    await settle();
+    await start(id);
     const done = run(900, () => store.screen.value === 'results' || store.screen.value === 'busted');
     await settle();
     const r = store.screen.value === 'results' ? store.results.value?.result : undefined;
@@ -156,7 +171,8 @@ test('a new driver can finish the story', { timeout: 1_800_000 }, async () => {
   log.push(
     'chapter events lost minutes cash level',
     ...Object.entries(chapters).map(([n, c]) => `${n} ${c.events} ${c.lost} ${c.minutes} ${c.cash} ${c.level}`),
-    `retries over 3: ${list(Object.entries(fails).flatMap(([k, n]) => (n > 3 ? [`${k} x${n}`] : [])))}`,
+    // Three goes at anything is fine, five at a Keeper duel.
+    `more tries than wanted: ${list(Object.entries(fails).flatMap(([k, n]) => (n + 1 > (eventById(k)?.boss ? 5 : 3) ? [`${k} x${n + 1}`] : [])))}`,
     `never fired: ${list(BEATS.filter((b) => !save.beats.includes(b.id)).map((b) => b.id))}`,
     `beats within 2 s of the last or over another: ${list(beats.flatMap((b, i) => (b.stacked || (i > 0 && b.at - beats[i - 1]!.at < 2) ? [`${b.id}@${Math.round(b.at)}`] : [])))}`,
     `total ${(clock / 60).toFixed(0)} sim min, chapter ${save.chapter}, level ${save.level}, $${save.cash}, cars ${save.cars.map((c) => c.carId).join(' ')}, ghost gap ${paleDrift.toFixed(1)} m`,

@@ -668,7 +668,11 @@ export class Game implements GameActions {
     this.lastEvent = def;
     this.gps = null;
     this.store.hud.gps = [];
-    const ok = this.sim.startEvent(def, { difficulty, rivals: this.pickRivals(def), ...(ghost ? { ghost } : {}) });
+    const ok = this.sim.startEvent(def, {
+      difficulty,
+      rivals: this.pickRivals(def, difficulty),
+      ...(ghost ? { ghost } : {}),
+    });
     if (!ok) {
       this.toast({ kind: 'warn', title: 'That road is closed right now', ttl: 3 });
       return;
@@ -679,7 +683,7 @@ export class Game implements GameActions {
   }
 
   /** Rivals near the class of the player's car, bosses in their own ride. */
-  private pickRivals(def: EventDef) {
+  private pickRivals(def: EventDef, difficulty: number) {
     const out: Array<{ name: string; model: string; spec: ReturnType<typeof tunedSpec>; paint: number }> = [];
     const add = (name: string, carId: string, paint: number, lvl: number) => {
       const c = carById(carId);
@@ -690,7 +694,7 @@ export class Game implements GameActions {
         spec: tunedSpec(c, { engine: lvl, tyres: lvl, brakes: lvl, chassis: lvl, nitro: lvl }),
       });
     };
-    const lvl = Math.round(def.difficulty * MAX_UPGRADE);
+    const lvl = Math.round(difficulty * MAX_UPGRADE);
     if (def.boss) {
       const who = CHARACTERS.find((c) => c.id === def.boss);
       const ride =

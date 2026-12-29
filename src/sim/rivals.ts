@@ -117,13 +117,13 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
     const run = info as RouteInfo;
     const car = r.u.agent.car;
     r.who = PERSONALITIES[(slot + Math.floor(ctx.rng() * 2)) % PERSONALITIES.length] as Personality;
-    const skill = 0.55 + 0.32 * difficulty;
+    const skill = 0.5 + 0.3 * difficulty;
     const top = car.spec.topSpeed * (0.83 + 0.14 * difficulty);
     const w = ctx.state.wetness;
     r.profile = speedProfile(
       run,
       lateralGrip(car) * (w > 0.5 ? Math.min(1, w) : 1) * skill * r.who.corner,
-      car.spec.brake * 0.72 * r.who.brake,
+      car.spec.brake * 0.64 * r.who.brake,
       top,
     );
     r.stretch.from = -40;
@@ -150,7 +150,7 @@ export function createRivals(ctx: Ctx, units: Unit[]) {
 
   function useGhost(r: Rival, track: GhostTrack): void {
     r.ghost = track;
-    r.ghostScale = 0.97 + 0.06 * difficulty;
+    r.ghostScale = 0.93 + 0.06 * difficulty;
     // The recording starts where the player stood then, which is where the player stands now.
     r.ghostDx = r.u.agent.car.x - (track.data[1] as number);
     r.ghostDz = r.u.agent.car.z - (track.data[3] as number);

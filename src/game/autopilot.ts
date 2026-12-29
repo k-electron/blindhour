@@ -34,9 +34,9 @@ interface Style {
 const base: Style = { grip: 0.84, brake: 0.66, top: 120, floor: 0, nitro: true, drift: false, careful: false };
 const RACE: Style = base;
 const DRAG: Style = base;
-const DRIFT: Style = { ...base, grip: 0.7, top: 23, floor: 19, nitro: false, drift: true };
+const DRIFT: Style = { ...base, grip: 0.7, brake: 0.55, top: 23, floor: 19, nitro: false, drift: true };
 const CAREFUL: Style = { ...base, grip: 0.55, brake: 0.42, top: 27, nitro: false, careful: true };
-const CRUISE: Style = { ...base, grip: 0.6, brake: 0.45, nitro: false };
+const CRUISE: Style = { ...base, grip: 0.6, brake: 0.45, top: 30, nitro: false };
 const FLEE: Style = { ...base, grip: 0.8 };
 
 const isCop = (a: Agent) => a.kind === 'cop' || a.kind === 'swat' || a.kind === 'interceptor';
@@ -450,9 +450,9 @@ export class Autopilot {
         this.driftCool = 1.1;
       } else if (open && s < route.length - 60 && this.settled(car, route, width)) {
         this.flick = this.proj.lateral > 0 ? -1 : 1;
-        this.tap = 0.15;
-        this.hold = 0.4;
-        this.after = -0.5;
+        this.tap = 0.12;
+        this.hold = 0.25;
+        this.after = -0.7;
         this.driftCool = 2.4;
       }
     }
@@ -476,7 +476,7 @@ export class Autopilot {
   /** Near the middle of a long straight and pointing down it: safe to throw the tail out. */
   private settled(car: CarState, route: Route, width: number): boolean {
     if (Math.abs(this.proj.lateral) > width * 0.22) return false;
-    for (let d = 0; d <= 60; d += 10)
+    for (let d = 0; d <= 100; d += 10)
       if (Math.abs(this.info!.curve[sampleRoute(route, this.s + d, this.pose)]!) > 0.004) return false;
     sampleRoute(route, this.s + 25, this.pose);
     return Math.abs(wrapAngle(car.heading - this.pose.h)) < 0.08;

@@ -18,6 +18,8 @@ export interface EventOpts {
   rivals: Array<{ name: string; model: string; spec: CarSpec; paint: number }>;
 }
 
+/** Share of the usual traffic left on the streets during an event. */
+const COURSE_TRAFFIC = 0.4;
 const RACE_TYPES = new Set(['circuit', 'sprint', 'drag', 'knockout', 'duel', 'touge']);
 const PAYOUT = [0, 0.35, 0.6, 1] as const;
 const GATE_SPACING = 190;
@@ -55,6 +57,7 @@ export function createRace(
   let eliminateAt = 0;
   let eliminateStep = 0;
   let eliminations = 0;
+  let density: number | null = null;
   let health = 100;
   const spot = { x: 0, y: 0, z: 0, h: 0 };
   const playerStretch = newStretch();
@@ -148,6 +151,11 @@ export function createRace(
     buildGates(route, def);
     const info = analyse(route);
     rivals.setup(info, opts.difficulty, drag);
+    // Courses run on quieter streets: a race is against the rivals, not the night bus.
+    if (def.type !== 'escape' && def.type !== 'outlaw') {
+      density = ctx.state.trafficDensity;
+      ctx.state.trafficDensity = density * COURSE_TRAFFIC;
+    }
 
     const list = opts.rivals.slice(0, rivals.list.length);
     const count = list.length + 1;
@@ -186,7 +194,15 @@ export function createRace(
       const cfg = list[k] as EventOpts['rivals'][number];
       const a = r.u.agent;
       gridSpot(route, k, count, drag);
-      placeCar(a, cfg.spec, spot.x, spot.y, spot.z, spot.h);
+      // Whatever their badge says, nobody turns up in a car that outclasses the player's.
+      const mine = player.car.spec;
+      const spec = {
+        ...cfg.spec,
+        topSpeed: Math.min(cfg.spec.topSpeed, mine.topSpeed),
+        accel: Math.min(cfg.spec.accel, mine.accel),
+        grip: Math.min(cfg.spec.grip, mine.grip),
+      };
+      placeCar(a, spec, spot.x, spot.y, spot.z, spot.h);
       a.model = cfg.model;
       a.name = cfg.name;
       a.paint = cfg.paint;
@@ -367,6 +383,8 @@ export function createRace(
     if (!r) return;
     if (r.def.heat > 0 || r.def.type === 'escape' || r.def.type === 'outlaw') police.clear();
     ctx.state.run = null;
+    if (density !== null) ctx.state.trafficDensity = density;
+    density = null;
     removeRivals();
     entries.length = 0;
     order = [];
