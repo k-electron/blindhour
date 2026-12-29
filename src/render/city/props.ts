@@ -243,21 +243,29 @@ function palm(): Geo {
       const t1 = (i + 1) / N;
       const s0 = spine(t0);
       const s1 = spine(t1);
+      // feathered blade: a continuous web along the spine, notched between segments
       for (const side of [-1, 1]) {
-        // saw-toothed blade: each segment sends one leaflet out and down
-        const w = 0.75 * Math.sin(Math.PI * Math.min(0.9, t0 * 0.8 + 0.15));
-        const m = spine((t0 + t1) / 2 + 0.05);
-        const tipx = m[0] - dz * w * side;
-        const tipz = m[2] + dx * w * side;
+        const edge = (t: number): V3 => {
+          const q = spine(Math.min(1, t));
+          const w = 0.8 * Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.12));
+          return [q[0] - dz * w * side, q[1] - w * 0.42, q[2] + dx * w * side];
+        };
+        const e0 = edge(t0 + 0.04);
+        const e1 = edge(t1 + 0.06);
         const col = leaf(t1);
-        const tipY = m[1] - w * 0.45;
         for (const flip of [false, true]) {
           const n = flip ? -1 : 1;
           const p0 = g.v(s0[0], s0[1], s0[2], 0, n, 0, ...col);
           const p1 = g.v(s1[0], s1[1], s1[2], 0, n, 0, ...col);
-          const p2 = g.v(tipx, tipY, tipz, 0, n, 0, ...col);
-          if (flip === side > 0) g.tri(p0, p1, p2);
-          else g.tri(p0, p2, p1);
+          const p2 = g.v(e1[0], e1[1], e1[2], 0, n, 0, ...col);
+          const p3 = g.v(e0[0], e0[1], e0[2], 0, n, 0, ...col);
+          if (flip === side > 0) {
+            g.tri(p0, p1, p2);
+            g.tri(p0, p2, p3);
+          } else {
+            g.tri(p0, p2, p1);
+            g.tri(p0, p3, p2);
+          }
         }
       }
     }

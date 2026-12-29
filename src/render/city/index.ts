@@ -137,7 +137,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     skyline: skylineMaterial(),
     halo: haloMaterial(),
     adCard: cardMaterial(ads.texture, 1, 8, 1.5),
-    neonCard: cardMaterial(signs.texture, 4, 8, 2.6),
+    neonCard: cardMaterial(signs.texture, 4, 8, 1.7),
   };
 
   // ---- indices: every item belongs to exactly one chunk -----------------------

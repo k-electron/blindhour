@@ -115,7 +115,16 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
     const fw = max(fwidth(tile.x), fwidth(tile.y));
     const joint = max(pulse(tile.x, 0.025, fw), pulse(tile.y, 0.025, fw));
     const paved = base
-      .mul(mix(0.8, 1.2, broad.w))
+      .mul(
+        mix(
+          0.82,
+          1.14,
+          hash21(floor(tile.div(3)))
+            .mul(0.5)
+            .add(broad.w.mul(0.5)),
+        ),
+      )
+      .mul(float(1).sub(smoothstep(0.62, 0.82, broad.z.add(mid.w.mul(0.25))).mul(0.45)))
       .mul(mix(0.85, 1.15, fine.x))
       .mul(float(1).sub(mid.y.mul(0.5)))
       .mul(float(1).sub(joint.mul(0.4)));

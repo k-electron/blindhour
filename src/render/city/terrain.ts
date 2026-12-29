@@ -12,7 +12,7 @@ const col = (hex: number) => {
 const PAVED: Record<DistrictId, readonly [number, number, number]> = {
   crown: col(0x505157),
   lantern: col(0x574a42),
-  sump: col(0x4a463e),
+  sump: col(0x716b60),
   saltway: col(0x6a6257),
   ridge: col(0x4c4636),
 };
