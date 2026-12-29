@@ -28,7 +28,7 @@ export const DISTRICTS: Record<DistrictId, string> = {
 
 export const UPGRADES: Record<UpgradeSlot, { name: string; what: string }> = {
   engine: { name: 'Engine', what: 'Pulls harder and reaches a higher top speed.' },
-  tyres: { name: 'Tyres', what: 'Holds the road tighter through corners.' },
+  tyres: { name: 'Tires', what: 'Holds the road tighter through corners.' },
   brakes: { name: 'Brakes', what: 'Stops in less distance.' },
   chassis: { name: 'Chassis', what: 'Turns in quicker and feels more settled.' },
   nitro: { name: 'Nitro', what: 'A harder boost that lasts longer.' },
@@ -49,3 +49,15 @@ export function targetKind(type: EventDef['type']): 'time' | 'points' | 'speed' 
   if (type === 'speedtrap') return 'speed';
   return 'none';
 }
+
+/** Shown while loading: things worth knowing before the first corner. [[key:x]] shows the binding. */
+export const LOADING_TIPS: readonly string[] = [
+  'Brake before the corner, turn in, then get back on the gas.',
+  'Tap [[key:handbrake]] while turning to start a drift.',
+  'Drifting, close passes and big air all refill your nitro.',
+  'Press [[key:map]] for the city map. Pick an event and set a route to it.',
+  'Rep you earn at night is yours once you reach a garage. Get caught first and you lose it.',
+  'To shake the police, get out of sight and stay there until the meter fills.',
+  'Stuck or upside down? Press [[key:reset]] to get back on the road.',
+  'The codex explains everything in plain words. Open it with [[key:codex]].',
+];

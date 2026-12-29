@@ -1,10 +1,9 @@
 /** Boot, title, new game, cutscene and credits. */
 import { useEffect, useState } from 'preact/hooks';
 import CREDITS from '../../../CREDITS.md?raw';
-import { TIPS } from '../../content/codex';
 import type { Settings } from '../../contracts/game';
 import { Mark, Wordmark } from '../brand';
-import { DIFFICULTY } from '../copy';
+import { DIFFICULTY, LOADING_TIPS } from '../copy';
 import { useUi } from '../ctx';
 import { CodeGlyph } from '../glyph';
 import { inline } from '../md';
@@ -42,7 +41,7 @@ export function Boot() {
       window.removeEventListener('click', go);
     };
   }, [done]);
-  const t = TIPS.length ? TIPS[tip % TIPS.length] : null;
+  const t = LOADING_TIPS[tip % LOADING_TIPS.length]!;
   return (
     <section class="screen screen-boot">
       <div class="boot-brand">
@@ -50,12 +49,10 @@ export function Boot() {
         <Wordmark class="wordmark" />
       </div>
       <div class="boot-foot">
-        {t && (
-          <p class="boot-tip" key={tip}>
-            <span class="eyebrow">Tip</span>
-            {inline(t.text, dev, store.settings.value.bindings)}
-          </p>
-        )}
+        <p class="boot-tip" key={tip}>
+          <span class="eyebrow">Tip</span>
+          {inline(t, dev, store.settings.value.bindings)}
+        </p>
         <div class="boot-bar" role="progressbar" aria-label="Loading" aria-valuenow={Math.round(p * 100)}>
           <i style={{ transform: `scaleX(${done ? 1 : p})` }} />
         </div>

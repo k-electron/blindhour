@@ -133,7 +133,7 @@ const PAINT_NAMES = [
   'Sodium',
   'Taxi yellow',
   'Lime',
-  'Harbour green',
+  'Harbor green',
   'Teal',
   'Cyan',
   'Cobalt',
@@ -373,7 +373,7 @@ export function Garage({ banked }: { banked: number }) {
                   onChange={(livery) => set({ livery })}
                 />
                 <Swatches
-                  label="Design colour"
+                  label="Design color"
                   colors={PAINTS}
                   names={PAINT_NAMES}
                   value={look.accent}
@@ -385,7 +385,7 @@ export function Garage({ banked }: { banked: number }) {
               <>
                 <Choice label="Rims" value={look.rims} options={list(RIMS)} onChange={(rims) => set({ rims })} />
                 <Swatches
-                  label="Rim colour"
+                  label="Rim color"
                   colors={PAINTS}
                   names={PAINT_NAMES}
                   value={look.rimColor}

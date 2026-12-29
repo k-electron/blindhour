@@ -166,7 +166,7 @@ export function SettingsScreen({ capture }: { capture: { current: ((code: string
               value={s.units}
               options={[
                 { value: 'mph', label: 'Miles per hour' },
-                { value: 'kmh', label: 'Kilometres per hour' },
+                { value: 'kmh', label: 'Kilometers per hour' },
               ]}
               onChange={(v) => set('units', v)}
             />
