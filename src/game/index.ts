@@ -640,7 +640,10 @@ export class Game implements GameActions {
 
   private async launch(def: EventDef): Promise<void> {
     const diff = this.store.settings.value.difficulty;
-    const difficulty = clamp(def.difficulty * (diff === 'easy' ? 0.7 : diff === 'hard' ? 1.2 : 1), 0, 1);
+    // Every loss here eases the rivals a little, so nobody gets stuck on one boss. Not on Ruthless.
+    const losses = diff === 'hard' ? 0 : (this.save?.stats[`lost:${def.id}`] ?? 0);
+    const scale = diff === 'easy' ? 0.7 : diff === 'hard' ? 1.2 : 1;
+    const difficulty = clamp(def.difficulty * scale * (1 - Math.min(0.5, losses * 0.1)), 0, 1);
     const turn = ++this.launching;
     const save = this.save;
     let ghost: Awaited<ReturnType<typeof loadGhost>> = null;
