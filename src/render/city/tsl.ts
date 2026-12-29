@@ -1,0 +1,62 @@
+/**
+ * TSL re-exported untyped: the published node typings are too narrow for composed shader graphs,
+ * so shader code in this folder works with `N`.
+ */
+import * as lib from 'three/tsl';
+
+// biome-ignore lint/suspicious/noExplicitAny: see above
+export type N = any;
+const T = lib as N;
+
+export const {
+  Fn,
+  If,
+  Discard,
+  Loop,
+  float,
+  int,
+  vec2,
+  vec3,
+  vec4,
+  ivec2,
+  uniform,
+  uniformArray,
+  texture,
+  attribute,
+  varying,
+  positionWorld,
+  positionLocal,
+  positionGeometry,
+  normalWorld,
+  normalWorldGeometry,
+  normalGeometry,
+  cameraPosition,
+  cameraViewMatrix,
+  mix,
+  step,
+  smoothstep,
+  fract,
+  floor,
+  abs,
+  max,
+  min,
+  clamp,
+  saturate,
+  dot,
+  cross,
+  normalize,
+  length,
+  fwidth,
+  sin,
+  cos,
+  pow,
+  exp,
+  sqrt,
+  atan,
+  reflect,
+  select,
+  transformNormalToView,
+  screenCoordinate,
+  property,
+  fog,
+} = T;
