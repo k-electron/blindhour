@@ -928,7 +928,7 @@ export const EVENTS: EventDef[] = [
       id: 'c-glass',
       type: 'circuit',
       name: 'Glass Canyon',
-      d: 0.42,
+      d: 0.36,
       cash: 8500,
       rep: 800,
       lvl: 1,
