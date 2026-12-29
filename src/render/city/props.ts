@@ -261,53 +261,35 @@ function palmFar(): Geo {
   return g;
 }
 
+/** Ragged skirts of boughs: long and short, drooping, each a slightly different green. */
 function pine(): Geo {
   const g = furnitureGeo();
   const r = rng(23);
   cylinder(g, 0, 0, -0.3, 2, 0.19, 0.14, 5, paint(0.06, 0.035, 0.022));
-  const tiers = 6;
-  const N = 11;
+  const tiers = 7;
+  const N = 10;
   for (let t = 0; t < tiers; t++) {
     const f = t / tiers;
-    const y = 1.2 + f * 5.6;
-    const rad = 2.05 * (1 - f * 0.78);
-    const h = 1.9 - f * 0.6;
+    const y = 1.3 + f * 5.6 + range(r, -0.15, 0.15);
+    const rad = 2.15 * (1 - f * 0.8);
+    const h = 1.75 - f * 0.55;
     const tone = 0.75 + f * 0.6;
-    const col = paint(0.02 * tone, 0.058 * tone, 0.034 * tone, -0.02 - f * 0.09);
-    const apex = paint(0.026 * tone, 0.07 * tone, 0.04 * tone, -0.03 - f * 0.1);
+    const spin = t * 2.4;
     for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * Math.PI * 2 + t * 0.4;
-      const a1 = ((i + 1) / N) * Math.PI * 2 + t * 0.4;
-      const am = (a0 + a1) / 2;
-      const long = rad * range(r, 0.95, 1.25);
-      const p0 = g.v(
-        Math.sin(a0) * rad * 0.62,
-        y + 0.25,
-        Math.cos(a0) * rad * 0.62,
-        Math.sin(a0) * 0.8,
-        0.6,
-        Math.cos(a0) * 0.8,
-        ...col,
-      );
-      const tip = g.v(
-        Math.sin(am) * long,
-        y - 0.1,
-        Math.cos(am) * long,
-        Math.sin(am) * 0.7,
-        0.7,
-        Math.cos(am) * 0.7,
-        ...col,
-      );
-      const p1 = g.v(
-        Math.sin(a1) * rad * 0.62,
-        y + 0.25,
-        Math.cos(a1) * rad * 0.62,
-        Math.sin(a1) * 0.8,
-        0.6,
-        Math.cos(a1) * 0.8,
-        ...col,
-      );
-      const top = g.v(0, y + h, 0, Math.sin(am) * 0.3, 1, Math.cos(am) * 0.3, ...apex);
+      const a0 = (i / N) * Math.PI * 2 + spin;
+      const a1 = ((i + 1) / N) * Math.PI * 2 + spin;
+      const am = (a0 + a1) / 2 + range(r, -0.12, 0.12);
+      const long = rad * (i % 2 ? range(r, 0.72, 0.95) : range(r, 1.05, 1.42));
+      const shade = tone * range(r, 0.65, 1.4);
+      const sway = -0.02 - f * 0.09;
+      const inner = paint(0.012 * shade, 0.034 * shade, 0.022 * shade, sway);
+      const leaf = paint(0.024 * shade, 0.068 * shade, 0.036 * shade, sway - 0.01);
+      const nx = Math.sin(am);
+      const nz = Math.cos(am);
+      const p0 = g.v(Math.sin(a0) * rad * 0.45, y + 0.34, Math.cos(a0) * rad * 0.45, nx, 0.6, nz, ...inner);
+      const tip = g.v(nx * long, y - rad * range(r, 0.08, 0.3), nz * long, nx * 0.7, 0.75, nz * 0.7, ...leaf);
+      const p1 = g.v(Math.sin(a1) * rad * 0.45, y + 0.34, Math.cos(a1) * rad * 0.45, nx, 0.6, nz, ...inner);
+      const top = g.v(0, y + h, 0, nx * 0.3, 1, nz * 0.3, ...inner);
       g.tri(p0, tip, top);
       g.tri(tip, p1, top);
     }

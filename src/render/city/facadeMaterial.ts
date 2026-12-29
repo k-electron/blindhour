@@ -460,8 +460,10 @@ export function facadeMaterial(s: Shared, interiors: boolean): MeshLambertNodeMa
     const wall = float(1).sub(isRoof.add(isTiles).min(1));
     const ao = mix(float(1), smoothstep(-1.5, 3.5, v).mul(0.45).add(0.55), wall);
     albedo.mulAssign(ao);
+    // street lamps fade up a wall; yard floodlights hang high, so steel stays lit well up the stack
+    const reach = mix(float(2.2), float(9), isCont);
     const irr = lightAt(s, p.xz.add(n.xz.mul(2))).mul(
-      mix(float(0.1), pow(float(2), max(v.sub(1.2), 0).div(-2.2)), wall),
+      mix(float(0.1).add(isCont.mul(0.5)), pow(float(2), max(v.sub(1.2), 0).div(reach.negate())), wall),
     );
     emissive.addAssign(albedo.add(0.004).mul(irr).mul(1.8));
     // red aircraft lamps are handled by the halo layer

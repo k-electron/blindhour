@@ -21,7 +21,16 @@ import type { Tier } from '../../contracts/render';
 import { CHUNK, WORLD_HALF, type World } from '../../contracts/world';
 import { Atmosphere } from './atmosphere';
 import { Breakers } from './breakers';
-import { type Atlases, buildBuilding, facadeGeo, type Halo, type Plan, planBuilding, signGeo } from './buildings';
+import {
+  type Atlases,
+  buildBuilding,
+  facadeGeo,
+  floodlitStacks,
+  type Halo,
+  type Plan,
+  planBuilding,
+  signGeo,
+} from './buildings';
 import { buildCliffs, planCliffs } from './cliffs';
 import { facadeMaterial } from './facadeMaterial';
 import { type Emitter, LightField } from './lights';
@@ -175,10 +184,11 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
     if (list) list.push(p);
     else boardGrid.set(k, [p]);
   }
+  const flood = floodlitStacks(world);
   const plans: Plan[] = world.buildings.map((b, i) => {
     const reach = Math.max(b.hx, b.hz) + 1;
     const taken = !!boardGrid.get(keyOf(b.x, b.z))?.some((p) => Math.hypot(p.x - b.x, p.z - b.z) < reach);
-    return planBuilding(world, i, atlas, taken);
+    return planBuilding(world, i, atlas, taken, flood.has(i));
   });
   const haloList: Halo[] = [];
   for (const plan of plans) {

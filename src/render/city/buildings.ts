@@ -62,6 +62,8 @@ export interface Plan {
   billboard: { sign: Sign; x: number; y: number; z: number; nx: number; nz: number; w: number; h: number } | null;
   emitters: Emitter[];
   halos: Halo[];
+  /** A container stack carrying a floodlight mast. */
+  flood: boolean;
 }
 
 interface Look {
@@ -97,6 +99,27 @@ const linear = (hex: number): [number, number, number] => {
 };
 
 const hit = {} as RoadHit;
+
+const MAST = 14;
+
+/** Which container stacks carry floodlights: enough to light the yards, spread well apart. */
+export function floodlitStacks(world: World): Set<number> {
+  const picked = new Set<number>();
+  const at: Building[] = [];
+  world.buildings.forEach((b, i) => {
+    if (b.style !== 'container' || at.some((o) => (o.x - b.x) ** 2 + (o.z - b.z) ** 2 < 36 ** 2)) return;
+    at.push(b);
+    picked.add(i);
+  });
+  return picked;
+}
+
+/** The mast stands on a corner of the stack, inside the footprint a car already cannot enter. */
+function mastFoot(b: Building): [number, number] {
+  const c = Math.cos(b.rot);
+  const s = Math.sin(b.rot);
+  return [b.x + b.hx * c + b.hz * s, b.z - b.hx * s + b.hz * c];
+}
 
 /** Wall colour, window seed and window grid of a building, shared with the far skyline. */
 export function buildingLook(b: Building) {
@@ -180,10 +203,10 @@ const faceHalf = (b: Building, f: number) => (f % 2 ? b.hz : b.hx);
 const faceDepth = (b: Building, f: number) => (f % 2 ? b.hx : b.hz);
 
 /** Everything about a building that must be known before it is drawn: where its light comes from. */
-export function planBuilding(world: World, index: number, atlas: Atlases, hasBoard: boolean): Plan {
+export function planBuilding(world: World, index: number, atlas: Atlases, hasBoard: boolean, flood: boolean): Plan {
   const b = world.buildings[index];
   const r = rng(b.seed ^ 0x5197);
-  const plan: Plan = { front: -1, shopfront: false, signs: [], billboard: null, emitters: [], halos: [] };
+  const plan: Plan = { front: -1, shopfront: false, signs: [], billboard: null, emitters: [], halos: [], flood };
   if (b.style === 'glass' || b.style === 'tower') {
     if (b.h > 55) {
       const red = { r: 2.6, g: 0.12, b: 0.06, mode: MODE.chase };
@@ -192,7 +215,16 @@ export function planBuilding(world: World, index: number, atlas: Atlases, hasBoa
   }
   if (b.style === 'tank')
     plan.halos.push({ x: b.x, y: b.y + b.h + 1.6, z: b.z, size: 1.2, r: 2, g: 0.1, b: 0.05, mode: MODE.chase });
-  if (b.style === 'container') return plan;
+  if (b.style === 'container') {
+    if (flood) {
+      const [x, z] = mastFoot(b);
+      // the lamp throws its pool out from the stack, not onto its own roof
+      const out = { x: x + (x - b.x) * 0.9, z: z + (z - b.z) * 0.9 };
+      plan.emitters.push({ ...out, y: b.y + MAST, r: 2.5, g: 2.9, b: 3.4, pool: 30, k: 0.46, width: 0.7, off: false });
+      plan.halos.push({ x, y: b.y + MAST, z, size: 3.2, r: 1.5, g: 1.75, b: 2, mode: MODE.lamp });
+    }
+    return plan;
+  }
   const road = world.nearestRoad(b.x, b.z, b.y + 1, Math.max(b.hx, b.hz) + 34, hit);
   if (!road) return plan;
   const dx = road.x - b.x;
@@ -443,8 +475,10 @@ export function buildBuilding(world: World, index: number, plan: Plan, atlas: At
 
   const front = plan.shopfront ? plan.front : -1;
   if (b.style === 'tank') tank(g, b, base, seed, ground, foot, out.furniture);
-  else if (b.style === 'container') containers(b, r, ground, atlas, out, world_);
-  else if (b.style === 'house') {
+  else if (b.style === 'container') {
+    containers(b, r, ground, atlas, out, world_);
+    if (plan.flood) mast(b, out.furniture);
+  } else if (b.style === 'house') {
     const h = houseOf(b);
     const eaves = ground + h.eaves;
     walls(0, 0, b.hx, b.hz, foot, eaves, {});
@@ -786,6 +820,20 @@ function tank(
     box(f, x + ox, ground, z + oz, 0.04, b.h + 0.8, 0.04, b.rot, steel);
   }
   for (let y = 0.5; y < b.h; y += 0.5) box(f, x, ground + y, z, 0.3, 0.04, 0.03, b.rot, steel);
+}
+
+function mast(b: Building, f: Geo): void {
+  const [x, z] = mastFoot(b);
+  const steel = paint(0.12, 0.12, 0.13);
+  const lamp = paint(0.4, 0.45, 0.5, 4.5, MODE.lamp, 0.8, 0.9, 1);
+  const rot = Math.atan2(x - b.x, z - b.z);
+  box(f, x, b.y - 0.2, z, 0.14, MAST + 0.2, 0.14, rot, steel);
+  box(f, x, b.y + MAST, z, 1.0, 0.1, 0.1, rot, steel);
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  for (const k of [-0.7, 0, 0.7]) {
+    box(f, x + cos * k + sin * 0.16, b.y + MAST - 0.28, z - sin * k + cos * 0.16, 0.24, 0.3, 0.14, rot, lamp, true);
+  }
 }
 
 /** A stack of shipping containers filling the footprint. */
