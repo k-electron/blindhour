@@ -15,7 +15,7 @@ import {
 import type { DistrictId, Prop, RoadHit, World } from '../../contracts/world';
 import { type Rng, range, rng } from '../../core/rng';
 import type { Halo } from './buildings';
-import { beam, box, Geo, quad, type V3 } from './geo';
+import { beam, box, crag, Geo, quad, type V3 } from './geo';
 import type { Emitter } from './lights';
 import { MODE } from './materials';
 import { furnitureGeo, paint } from './roads';
@@ -133,6 +133,64 @@ function signal(): Geo {
   return g;
 }
 
+/**
+ * A clump of leaves: a small dark core with loose blades round it, lit as one volume so the crown
+ * reads as foliage with a broken outline instead of a smooth ball.
+ */
+function clump(g: Geo, r: Rng, cx: number, cy: number, cz: number, rad: number, tone: number, leaves: number): void {
+  blob(
+    g,
+    r,
+    cx,
+    cy,
+    cz,
+    rad * 0.66,
+    rad * 0.55,
+    rad * 0.66,
+    0.35,
+    paint(0.02 * tone, 0.05 * tone, 0.018 * tone, -0.06),
+    0,
+  );
+  for (let i = 0; i < leaves; i++) {
+    // even spread over the sphere, then jittered
+    const y = 1 - (2 * (i + 0.5)) / leaves + (r() - 0.5) * 0.2;
+    const q = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.4 + r();
+    const nx = Math.sin(a) * q;
+    const nz = Math.cos(a) * q;
+    const d = rad * range(r, 0.78, 1.18);
+    const px = cx + nx * d;
+    const py = cy + y * d * 0.82;
+    const pz = cz + nz * d;
+    const light = tone * range(r, 0.75, 1.35) * (1 + y * 0.35);
+    const col = paint(0.038 * light, 0.095 * light, 0.028 * light, -0.085);
+    const size = rad * range(r, 0.34, 0.56);
+    // three points round the leaf's centre, lying roughly along the crown's surface
+    const tx = -Math.cos(a);
+    const tz = Math.sin(a);
+    const spin = r() * 6.28;
+    const pts: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const t = spin + k * 2.094;
+      const u = Math.cos(t) * size;
+      const v = Math.sin(t) * size;
+      pts.push(
+        g.v(
+          px + tx * u - nx * y * v,
+          py + q * v + (r() - 0.5) * 0.2,
+          pz + tz * u - nz * y * v,
+          nx,
+          y * 0.7 + 0.35,
+          nz,
+          ...col,
+        ),
+      );
+    }
+    g.tri(pts[0], pts[1], pts[2]);
+    g.tri(pts[0], pts[2], pts[1]);
+  }
+}
+
 function tree(): Geo {
   const g = furnitureGeo();
   const r = rng(11);
@@ -140,24 +198,65 @@ function tree(): Geo {
   cylinder(g, 0, 0, -0.3, 2.6, 0.2, 0.13, 6, bark);
   beam(g, [0, 2.1, 0], [0.8, 3.6, 0.3], 0.07, bark);
   beam(g, [0, 2.3, 0], [-0.7, 3.7, -0.4], 0.06, bark);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + r();
-    const d = i < 2 ? 0.2 : range(r, 0.6, 1.35);
-    const y = i < 2 ? 4.9 - i * 0.6 : range(r, 3.3, 4.5);
-    const tone = range(r, 0.8, 1.25) * (y > 4 ? 1.25 : 0.85);
-    blob(
-      g,
-      r,
-      Math.sin(a) * d,
-      y,
-      Math.cos(a) * d,
-      range(r, 0.8, 1.15),
-      range(r, 0.7, 0.95),
-      range(r, 0.8, 1.15),
-      0.3,
-      paint(0.035 * tone, 0.085 * tone, 0.028 * tone, -0.07),
-      1,
-    );
+  beam(g, [0, 2.5, 0], [0.1, 4.6, -0.1], 0.07, bark);
+  clump(g, r, 0.05, 4.85, 0, 1.15, 1.2, 26);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r() * 0.6;
+    const d = range(r, 0.9, 1.3);
+    clump(g, r, Math.sin(a) * d, range(r, 3.4, 4.3), Math.cos(a) * d, range(r, 0.78, 1), range(r, 0.8, 1.1), 18);
+  }
+  return g;
+}
+
+/** Stand-ins for distant planting: the same outline for a tenth of the triangles. */
+function treeFar(): Geo {
+  const g = furnitureGeo();
+  const r = rng(12);
+  cylinder(g, 0, 0, -0.3, 3, 0.2, 0.14, 4, paint(0.06, 0.04, 0.028));
+  blob(g, r, 0, 4.1, 0, 1.9, 1.55, 1.9, 0.3, paint(0.033, 0.082, 0.025, -0.07), 0);
+  return g;
+}
+
+function pineFar(): Geo {
+  const g = furnitureGeo();
+  cylinder(g, 0, 0, -0.3, 1.6, 0.18, 0.15, 4, paint(0.05, 0.03, 0.02));
+  const col = paint(0.02, 0.056, 0.033, -0.04);
+  for (const [y0, y1, rad] of [
+    [1.1, 5, 2],
+    [3.4, 7.6, 1.35],
+  ]) {
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a1 = ((i + 1) / 6) * Math.PI * 2;
+      const am = (a0 + a1) / 2;
+      const p = g.v(Math.sin(a0) * rad, y0, Math.cos(a0) * rad, Math.sin(a0), 0.5, Math.cos(a0), ...col);
+      const q = g.v(Math.sin(a1) * rad, y0, Math.cos(a1) * rad, Math.sin(a1), 0.5, Math.cos(a1), ...col);
+      const top = g.v(0, y1, 0, Math.sin(am) * 0.4, 1, Math.cos(am) * 0.4, ...col);
+      g.tri(p, q, top);
+    }
+  }
+  return g;
+}
+
+function palmFar(): Geo {
+  const g = furnitureGeo();
+  cylinder(g, 0, 0, -0.3, 8, 0.24, 0.15, 4, paint(0.12, 0.085, 0.052), 0.9);
+  const col = paint(0.035, 0.095, 0.03, -0.12);
+  for (let f = 0; f < 6; f++) {
+    const a = (f / 6) * Math.PI * 2;
+    const dx = Math.sin(a) * 3;
+    const dz = Math.cos(a) * 3;
+    const c = g.v(0.9, 8.3, 0, 0, 1, 0, ...col);
+    const l = g.v(0.9 + dx * 0.55 - dz * 0.28, 8.2, dz * 0.55 + dx * 0.28, 0, 1, 0, ...col);
+    const tip = g.v(0.9 + dx, 7, dz, 0, 1, 0, ...col);
+    const rr = g.v(0.9 + dx * 0.55 + dz * 0.28, 8.2, dz * 0.55 - dx * 0.28, 0, 1, 0, ...col);
+    for (const [i0, i1, i2] of [
+      [c, l, tip],
+      [c, tip, rr],
+    ]) {
+      g.tri(i0, i1, i2);
+      g.tri(i0, i2, i1);
+    }
   }
   return g;
 }
@@ -352,8 +451,9 @@ function busstop(): Geo {
 function rock(): Geo {
   const g = furnitureGeo();
   const r = rng(7);
-  blob(g, r, 0, 0.45, 0, 1.1, 0.8, 0.95, 0.28, paint(0.13, 0.11, 0.095), 1);
-  blob(g, r, 0.8, 0.2, 0.4, 0.55, 0.42, 0.5, 0.3, paint(0.11, 0.095, 0.08), 0);
+  crag(g, r, 0, 0.45, 0, 1.15, 1.05, 0.95, paint(0.11, 0.092, 0.078), 1);
+  crag(g, r, 0.85, 0.2, 0.45, 0.65, 0.55, 0.6, paint(0.085, 0.074, 0.062));
+  crag(g, r, -0.7, 0.15, -0.5, 0.55, 0.45, 0.7, paint(0.095, 0.082, 0.068));
   return g;
 }
 
@@ -455,6 +555,8 @@ interface Pool {
   reach: number;
   variant: InstancedBufferAttribute | null;
   tinted: boolean;
+  /** Cheap stand-in used beyond `Props.near` chunks, or -1. */
+  far: number;
 }
 
 interface Debris {
@@ -503,6 +605,8 @@ export class Props {
   private sc = new Vector3();
 
   private casters: InstancedMesh[] = [];
+  /** Chunk rings drawn with full planting; further out the stand-ins take over. */
+  near = 1;
 
   setShadows(on: boolean): void {
     for (const m of this.casters) m.castShadow = m.receiveShadow = on;
@@ -590,7 +694,7 @@ export class Props {
         mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
         mesh.instanceColor.setUsage(DynamicDrawUsage);
       }
-      this.pools.push({ mesh, reach, variant, tinted: !!o.tinted });
+      this.pools.push({ mesh, reach, variant, tinted: !!o.tinted, far: -1 });
       return this.pools.length - 1;
     };
 
@@ -621,6 +725,16 @@ export class Props {
     }
     for (const d of Object.keys(LAMP_COLOR) as DistrictId[]) {
       if (count.has(`lamp:${d}`)) ids.set(`lamp:${d}`, add(`lamp:${d}`, roadLamp(d), f, 3));
+    }
+    for (const [key, make] of [
+      ['tree', treeFar],
+      ['pine', pineFar],
+      ['palm', palmFar],
+    ] as const) {
+      const base = ids.get(key) ?? -1;
+      if (base < 0) continue;
+      count.set(`${key}:far`, count.get(key) as number);
+      this.pools[base].far = add(`${key}:far`, make(), f, this.pools[base].reach, { tinted: true });
     }
     for (let i = 0; i < n; i++) this.pool[i] = ids.get(this.keyOf(world.props[i])) ?? -1;
 
@@ -720,10 +834,13 @@ export class Props {
 
   private place(i: number, id: number, ring: number, slots: Int32Array): void {
     if (id < 0) return;
-    const p = this.pools[id];
+    let p = this.pools[id];
     if (ring > p.reach) return;
+    // stand-ins are never knocked about, so they keep no slot
+    const stand = p.far >= 0 && ring > this.near;
+    if (stand) p = this.pools[p.far];
     const s = p.mesh.count++;
-    slots[i] = s;
+    if (!stand) slots[i] = s;
     const out = p.mesh.instanceMatrix.array as Float32Array;
     for (let k = 0; k < 16; k++) out[s * 16 + k] = this.matrix[i * 16 + k];
     if (p.tinted && p.mesh.instanceColor) {

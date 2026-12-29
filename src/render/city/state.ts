@@ -29,6 +29,8 @@ export const U = {
   fogColor: uniform(new Color(0x120f26)),
   fogSun: uniform(new Color(0x120f26)),
   fogDensity: uniform(0.0016),
+  /** A little light of its own so valley mist reads at night. */
+  hazeLift: uniform(new Color(0x0c1024)),
   /** xz bounds (minX, minZ, maxX, maxZ) where the sea is not drawn. */
   hole: uniform(new Vector4(1, 1, 0, 0)),
 };

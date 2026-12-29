@@ -32,6 +32,8 @@ import {
   normalize,
   positionWorld,
   pow,
+  sin,
+  smoothstep,
   vec3,
 } from './tsl';
 
@@ -253,9 +255,26 @@ export class Atmosphere {
     const colour = mix(U.fogColor, U.fogSun, toSun);
     // haze pools low, so towers stand out of it
     const height = exp(max(positionWorld.y.sub(14), 0).mul(-0.007));
-    const depth = max(d.sub(25), 0).mul(U.fogDensity).mul(height.mul(0.8).add(0.2));
+    // from high up the air below is thin enough to read the city's lights
+    const below = cameraPosition.y.sub(positionWorld.y);
+    const lookingDown = smoothstep(70, 190, cameraPosition.y).mul(smoothstep(40, 110, below));
+    const depth = max(d.sub(25), 0)
+      .mul(U.fogDensity)
+      .mul(height.mul(0.8).add(0.2))
+      .mul(mix(1, 0.3, lookingDown));
     const factor = float(1).sub(exp(pow(depth, 1.3).negate()));
-    this.fogNode = fog(colour, factor);
+    // mist lying in the hollows under the canyon roads
+    const wisps = sin(positionWorld.x.mul(0.017).add(sin(positionWorld.z.mul(0.011)).mul(2)))
+      .mul(sin(positionWorld.z.mul(0.023).add(U.time.mul(0.05))))
+      .mul(0.35)
+      .add(0.65);
+    const mist = smoothstep(-1500, -1800, positionWorld.z)
+      .mul(smoothstep(12, 45, below))
+      .mul(smoothstep(30, 150, d))
+      .mul(wisps)
+      .mul(0.75);
+    const mistColour = U.fogColor.mul(1.5).add(U.hazeLift);
+    this.fogNode = fog(mix(colour, mistColour, mist), factor.add(float(1).sub(factor).mul(mist)));
     this.apply();
     this.paintEnvironment();
   }

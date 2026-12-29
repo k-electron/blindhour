@@ -22,6 +22,7 @@ import { CHUNK, WORLD_HALF, type World } from '../../contracts/world';
 import { Atmosphere } from './atmosphere';
 import { Breakers } from './breakers';
 import { type Atlases, buildBuilding, facadeGeo, type Halo, type Plan, planBuilding, signGeo } from './buildings';
+import { buildCliffs, planCliffs } from './cliffs';
 import { facadeMaterial } from './facadeMaterial';
 import { type Emitter, LightField } from './lights';
 import {
@@ -195,6 +196,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   const haloBase = haloList.length;
   haloList.push(...props.halos);
   for (const p of props.pools) group.add(p.mesh);
+  props.near = config.radius > 1 ? 1 : 0;
 
   const net = new RoadNet(world);
   // tunnel lamps come out of the road builder, so run it once for tunnels now
@@ -222,6 +224,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   haloList.push(...breakers.halos);
   const roadside = planRoadside(world, net);
   haloList.push(...roadside.halos);
+  for (const e of roadside.emitters) field.add(e);
   group.add(breakers.group);
   group.add(landmarks(world, net, mats.furniture, haloList));
 
@@ -233,6 +236,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   group.add(far);
 
   const terrain = new Terrain(world);
+  const cliffs = planCliffs(world, GRID);
   const sectors = new Group();
   sectors.name = 'far-land';
   for (let z = 0; z < 5; z++) {
@@ -274,6 +278,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
   function* buildGround(chunk: Chunk, step: number): Generator<void> {
     const geo = groundGeo();
     yield* terrain.chunk(chunk.cx, chunk.cz, step, geo);
+    yield* buildCliffs(world, cliffs, chunk.cz * GRID + chunk.cx, geo);
     yield;
     const old = chunk.ground;
     chunk.ground = add(chunk, geo.build(), mats.ground, 'ground', false);
@@ -523,6 +528,7 @@ export function createCity(world: World, tier: Tier, renderer: WebGPURenderer): 
       renderer.shadowMap.enabled = shadows();
       atmosphere.setShadows(config.shadow);
       props.setShadows(shadows());
+      props.near = config.radius > 1 ? 1 : 0;
       breakers.setShadows(shadows());
       if (interiors !== config.interiors) {
         mats.facade.dispose();

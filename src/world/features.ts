@@ -36,9 +36,12 @@ export interface FeatureInput {
   jumps: Array<{ edge: number; x: number; z: number }>;
 }
 
+/** The lay-by on Widow's Climb that looks south over the city. */
+export const OVERLOOK = { x: -1505, z: -1880, half: 20, hw: 6.5, depth: 8 };
+
 /** Per-district building budgets, so a dense quarter never starves the others. */
 const QUOTA: Record<DistrictId, number> = { crown: 2700, lantern: 1300, sump: 1400, saltway: 1500, ridge: 100 };
-const MAX_PROPS = 25000;
+const MAX_PROPS = 27500;
 const SIDEWALK = 2.6;
 
 /** Loose hash for things placed one at a time during generation. */
@@ -148,19 +151,22 @@ export function buildFeatures(input: FeatureInput): Features {
         let drop = 0;
         let rise = 0;
         if (wild) {
+          // the verge is carved flat, so look past it for the drop or the hillside
+          const far = e.cls === 'mountain' ? hw + 20 : hw + 11;
           for (let i = 0; i < n; i++) {
-            const p = offset(e, i, side, hw + 11);
+            const p = offset(e, i, side, far);
             const th = terrain.height(p.x, p.z);
             if (th < p.y - 2.5) drop++;
-            else if (th > p.y + 3) rise++;
+            else if (th > p.y + 2.5) rise++;
           }
         }
         const rail = e.bridge || e.tunnel || trench || e.cls === 'highway' || (wild && drop > n * 0.2);
-        const rock = wild && !rail && rise > n * 0.25;
+        const rock = wild && !rail && rise > n * 0.2;
         e.rails[si] = rail;
         if (!rail && !rock) continue;
         // Walk the kerb in 3 m steps so a junction only opens as wide as the road that joins.
-        const d = hw + 0.55;
+        // crags stand back far enough to leave a shoulder to drift on
+        const d = hw + (rock ? 1.3 : 0.55);
         const xs: number[] = [];
         const ys: number[] = [];
         const zs: number[] = [];
@@ -176,7 +182,15 @@ export function buildFeatures(input: FeatureInput): Features {
           ys.push(p.y);
           zs.push(p.z);
         }
+        // never across the lookout, and never on a neighbouring stretch of mountain road
+        const mouth = (i: number) =>
+          wild &&
+          (Math.hypot(xs[i] + 1080, zs[i] + 2605) < 45 ||
+            (Math.abs(xs[i] - OVERLOOK.x) < OVERLOOK.half && zs[i] > OVERLOOK.z && zs[i] < OVERLOOK.z + 12) ||
+            roads.clearance(xs[i], zs[i]) < 0.3);
         const openAt = (i: number) =>
+          mouth(i) ||
+          mouth(i + 1) ||
           roads.crossesOther(xs[i], zs[i], ys[i], e.id) ||
           roads.crossesOther((xs[i] + xs[i + 1]) / 2, (zs[i] + zs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2, e.id) ||
           roads.crossesOther(xs[i + 1], zs[i + 1], ys[i + 1], e.id);
@@ -191,13 +205,28 @@ export function buildFeatures(input: FeatureInput): Features {
             else if (trench) top = Math.max(input.base((xs[start] + xs[i]) / 2, (zs[start] + zs[i]) / 2) + 1.2, top);
             else if (rock) top = Math.max(ay, by) + 3;
             const kind = rock ? 'rock' : e.tunnel || trench ? 'barrier' : 'rail';
-            wall(xs[start], zs[start], xs[i], zs[i], Math.min(ay, by) - 1, top, kind);
+            // on a tight mountain corner the straight chord can cut back onto the road
+            const cuts = wild && roads.clearance((xs[start] + xs[i]) / 2, (zs[start] + zs[i]) / 2) < 0.1;
+            if (!cuts) wall(xs[start], zs[start], xs[i], zs[i], Math.min(ay, by) - 1, top, kind);
             start = -1;
           }
           if (closed && start < 0) start = i;
         }
       }
     }
+  }
+  {
+    // the overlook's parapet: stone along the drop, returned to the rail at both ends
+    const { x, z, half, hw, depth } = OVERLOOK;
+    const near = z + hw + 0.6;
+    const far = z + hw + depth;
+    const y = terrain.height(x, z);
+    for (const [ax, az, bx, bz] of [
+      [x - half, near, x - half, far],
+      [x - half, far, x + half, far],
+      [x + half, far, x + half, near],
+    ])
+      wall(ax, az, bx, bz, y - 1.5, y + 1.1, 'barrier');
   }
   {
     // Sea wall along the shoreline so nothing drives into the bay.
@@ -901,8 +930,6 @@ export function buildFeatures(input: FeatureInput): Features {
     if (h > 0.8 && h < 6 && !isReserved(x, z, 3))
       addProp('palm', x, z, range(r, 0, 6.28), 0.4, false, range(r, 0.8, 1.35));
   }
-  for (let a = -2.3; a < 2.31; a += 0.23)
-    addProp('fence', -1080 + Math.sin(a) * 30, -2605 + Math.cos(a + Math.PI) * 30, a, 0.6, true);
   addProp('bench', -1090, -2612, 0, 0.7, true);
   addProp('bench', -1068, -2612, 0, 0.7, true);
 
@@ -1113,6 +1140,39 @@ export function buildFeatures(input: FeatureInput): Features {
         0.2,
         true,
       );
+    }
+  }
+
+  // ---- the canyon: pine stands and boulders crowding the mountain roads ----
+  const wood = rng(seed ^ 0x71d9e);
+  for (const e of edges) {
+    if (e.cls !== 'mountain' && e.cls !== 'dirt') continue;
+    const hw = e.width / 2;
+    for (let i = 2; i < e.cum.length - 2; i += 2) {
+      const x0 = e.pts[i * 3];
+      const z0 = e.pts[i * 3 + 2];
+      const dx = e.pts[i * 3 + 3] - e.pts[i * 3 - 3];
+      const dz = e.pts[i * 3 + 5] - e.pts[i * 3 - 1];
+      const l = Math.hypot(dx, dz) || 1;
+      for (const side of [-1, 1]) {
+        const stand = noise(x0 / 70 + side * 9, z0 / 70, seed + 21);
+        const beyond = e.rails[side > 0 ? 1 : 0] ? 4 : 6;
+        const count = stand > 0 ? 1 + ((wood() * 3) | 0) : 0;
+        for (let k = 0; k < count; k++) {
+          const d = hw + beyond + wood() * wood() * 22;
+          const x = x0 - (dz / l) * d * side + range(wood, -5, 5);
+          const z = z0 + (dx / l) * d * side + range(wood, -5, 5);
+          if (terrain.height(x, z) < 2 || roads.clearance(x, z) < 4 || isReserved(x, z, 8)) continue;
+          addProp('pine', x, z, range(wood, 0, 6.28), 0.45, false, range(wood, 0.8, 1.9));
+        }
+        if (wood() < 0.14) {
+          const d = hw + beyond + 0.6 + wood() * 7;
+          const x = x0 - (dz / l) * d * side;
+          const z = z0 + (dx / l) * d * side;
+          if (terrain.height(x, z) < 2 || roads.clearance(x, z) < 4 || isReserved(x, z, 8)) continue;
+          addProp('rock', x, z, range(wood, 0, 6.28), 1.3, false, range(wood, 0.7, 1.7));
+        }
+      }
     }
   }
 

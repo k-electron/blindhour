@@ -29,6 +29,7 @@ import {
   type N,
   normalize,
   normalWorld,
+  normalWorldGeometry,
   positionGeometry,
   positionLocal,
   positionWorld,
@@ -40,6 +41,7 @@ import {
   smoothstep,
   step,
   texture,
+  transformNormalToView,
   varying,
   vec2,
   vec3,
@@ -96,6 +98,7 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
   const m = new MeshLambertNodeMaterial();
   m.reflectivity = 0;
   const glowOut = property('vec3', 'terrainGlow');
+  const normalOut = property('vec3', 'terrainNormal');
   m.colorNode = Fn(() => {
     const p = positionWorld;
     if (far) {
@@ -108,14 +111,28 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
     const broad = texture(s.detail, p.xz.mul(0.0071));
     const mid = texture(s.detail, p.xz.mul(0.061));
     const fine = texture(s.detail, p.xz.mul(0.29));
-    const rockness = smoothstep(0.86, 0.62, normalWorld.y).max(kind.y);
-    const rock = vec3(0.13, 0.105, 0.085)
+    const slope = smoothstep(0.93, 0.72, normalWorldGeometry.y.add(mid.w.sub(0.5).mul(0.22)));
+    const rockness = slope.max(kind.y);
+    // bedding planes: bands that wander with the hill, and dark joints between them
+    const bed = p.y.mul(0.42).add(broad.z.mul(5)).add(mid.w.mul(0.9));
+    const strata = hash21(vec2(floor(bed), 3.1))
+      .mul(0.7)
+      .add(0.62);
+    const joint2 = pulse(bed, 0.07, fwidth(bed));
+    const rock = vec3(0.15, 0.122, 0.1)
       .mul(mix(0.55, 1.35, texture(s.detail, vec2(p.x.add(p.z), p.y.mul(3)).mul(0.021)).z))
-      .mul(mix(0.75, 1.25, mid.w));
+      .mul(mix(0.75, 1.25, mid.w))
+      .mul(strata)
+      .mul(float(1).sub(joint2.mul(0.5)))
+      // cliffs carry their own strata tone in the third channel
+      .mul(select(kind.z.greaterThan(0.01), kind.z, float(1)));
+    // dark scrub in clumps over the gentler ground
+    const scrub = smoothstep(0.56, 0.7, texture(s.detail, p.xz.mul(0.023)).w.add(fine.x.mul(0.12)));
     const natural = base
       .mul(mix(0.55, 1.45, broad.z))
       .mul(mix(0.7, 1.3, mid.w))
-      .mul(mix(0.65, 1.35, fine.x));
+      .mul(mix(0.65, 1.35, fine.x))
+      .mul(mix(vec3(1), vec3(0.42, 0.6, 0.4), scrub));
     const tile = p.xz.div(3.2);
     const fw = max(fwidth(tile.x), fwidth(tile.y));
     const joint = max(pulse(tile.x, 0.025, fw), pulse(tile.y, 0.025, fw));
@@ -142,15 +159,34 @@ export function terrainMaterial(s: Shared, far: boolean): MeshLambertNodeMateria
       .mul(kind.x);
     const view = normalize(p.sub(cameraPosition));
     const sky = skyColor(reflect(view, vec3(0, 1, 0)));
+    // crag relief the vertex normals cannot carry
+    const n = normalWorldGeometry.toVar();
+    if (!far) {
+      const q = p.xz.add(p.y.mul(0.7)).mul(0.043);
+      const h0 = texture(s.detail, q).w;
+      const dx = h0.sub(texture(s.detail, q.add(vec2(0.012, 0))).w);
+      const dz = h0.sub(texture(s.detail, q.add(vec2(0, 0.012))).w);
+      n.assign(normalize(n.add(vec3(dx, 0, dz).mul(rockness.mul(5).mul(float(1).sub(kind.x))))));
+    }
+    normalOut.assign(n);
+    // moonlight catches bare stone, and headlights pick out the faces ahead
+    const moon = max(dot(n, U.sunDir), 0).add(0.25);
+    const lamps = retro(p)
+      .mul(smoothstep(90, 15, length(p.sub(cameraPosition))))
+      .mul(rockness)
+      .mul(1.6);
     glowOut.assign(
       albedo
         .mul(irr)
         .mul(3.5)
+        .add(albedo.mul(vec3(1, 0.86, 0.68)).mul(lamps))
+        .add(albedo.mul(vec3(0.1, 0.17, 0.42)).mul(moon.mul(rockness).mul(U.night)))
         .add(sky.mul(sheen).mul(pow(float(1).add(view.y), 4).mul(0.8))),
     );
     return albedo;
   })();
   m.emissiveNode = glowOut;
+  m.normalNode = transformNormalToView(normalOut);
   return m;
 }
 
@@ -359,7 +395,7 @@ export function haloMaterial(): MeshBasicNodeMaterial {
       retro(centre),
       reflector,
     );
-    const haze = vDist.mul(U.fogDensity).mul(0.55);
+    const haze = vDist.mul(U.fogDensity).mul(mix(0.55, 0.18, smoothstep(70, 190, cameraPosition.y)));
     const fade = float(1).div(haze.mul(haze).add(1));
     return vCol.xyz
       .mul(core.mul(0.55).add(hot.mul(2.2)))

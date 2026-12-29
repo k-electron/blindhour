@@ -1,5 +1,11 @@
 /** Merged-geometry builder. All attributes live in one interleaved buffer. */
-import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from 'three/webgpu';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  IcosahedronGeometry,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
+} from 'three/webgpu';
 
 export class Geo {
   data: number[] = [];
@@ -134,5 +140,53 @@ export function beam(g: Geo, a: V3, b: V3, r: number, tail: number[] = []): void
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
     quad(g, corner(a, i), corner(a, j), corner(b, j), corner(b, i), tail);
+  }
+}
+
+const icoFaces = (detail: number): V3[] => {
+  const ico = new IcosahedronGeometry(1, detail);
+  const p = ico.getAttribute('position');
+  const out: V3[] = [];
+  for (let i = 0; i < p.count; i++) out.push([p.getX(i), p.getY(i), p.getZ(i)]);
+  ico.dispose();
+  return out;
+};
+const ICO = [icoFaces(0), icoFaces(1)];
+
+/** A faceted boulder: hard planes, no two the same. */
+export function crag(
+  g: Geo,
+  r: () => number,
+  cx: number,
+  cy: number,
+  cz: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  tail: number[],
+  detail: 0 | 1 = 0,
+): void {
+  const faces = ICO[detail];
+  const jitter = new Map<string, number>();
+  const pts = faces.map(([x, y, z]): V3 => {
+    const key = `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
+    let k = jitter.get(key);
+    if (k === undefined) jitter.set(key, (k = 0.74 + r() * 0.52));
+    // a flat foot and a broken crown
+    return [cx + x * rx * k, cy + Math.max(y, -0.45) * ry * k, cz + z * rz * k];
+  });
+  for (let i = 0; i < pts.length; i += 3) {
+    const [a, b, c] = [pts[i], pts[i + 1], pts[i + 2]];
+    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+    let ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    let nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const j = g.v(a[0], a[1], a[2], nx, ny, nz, ...tail);
+    g.v(b[0], b[1], b[2], nx, ny, nz, ...tail);
+    g.v(c[0], c[1], c[2], nx, ny, nz, ...tail);
+    g.tri(j, j + 1, j + 2);
   }
 }

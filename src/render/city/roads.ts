@@ -2,6 +2,7 @@
 
 import type { RoadClass, RoadEdge, World } from '../../contracts/world';
 import { clamp } from '../../core/math';
+import { OVERLOOK } from '../../world/features';
 import { beam, box, Geo, quad, type V3 } from './geo';
 import type { Emitter } from './lights';
 import { MODE } from './materials';
@@ -231,7 +232,7 @@ export class RoadNet {
     else if (e.tunnel) this.tunnel(e, S, deck, emit);
     else {
       for (let side = 0; side < 2; side++) {
-        if (e.rails[side]) this.guardRail(S, (side ? 1 : -1) * (hw + walk + shoulder + 0.35), deck);
+        if (e.rails[side]) this.guardRail(S, (side ? 1 : -1) * (hw + walk + 0.75), deck);
       }
     }
   }
@@ -244,6 +245,9 @@ export class RoadNet {
     for (let i = 0; i < S.length - 1; i++) {
       const a = S[i];
       const b = S[i + 1];
+      // the way into the overlook stays open
+      const mid = pt(a, 0);
+      if (Math.abs(mid[0] - OVERLOOK.x) < OVERLOOK.half && mid[2] > OVERLOOK.z && mid[2] < OVERLOOK.z + 12) continue;
       beam(g, pt(a, 0.72), pt(b, 0.72), 0.09, steel);
       const d = b.s - a.s;
       for (; post < d; post += 4) {
