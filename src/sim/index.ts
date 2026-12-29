@@ -244,13 +244,15 @@ export function createSim(world: World, opts: SimOptions): Sim {
 
   function collide(): void {
     impacts.length = 0;
-    collideWorld(player.car, world, state.brokenProps, impacts);
+    // A race's closed roads stop the cars racing in it; police and traffic drive through.
+    const closed = race.walls();
+    collideWorld(player.car, world, state.brokenProps, impacts, closed);
     let n = 0;
     solid[n++] = player.car;
     for (let i = 0; i < units.length; i++) {
       const u = units[i] as Unit;
       if (u.mode === 'off' || u.mode === 'lane' || u.mode === 'ghost') continue;
-      if (moved[i]) collideWorld(u.agent.car, world, state.brokenProps, impacts);
+      if (moved[i]) collideWorld(u.agent.car, world, state.brokenProps, impacts, i < RIVAL_MAX ? closed : undefined);
       solid[n++] = u.agent.car;
     }
     const movers = n;

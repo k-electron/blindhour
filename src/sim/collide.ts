@@ -257,7 +257,16 @@ const visitProp = (i: number) => {
   if (force > COLLISION.impactMin) report(curOut, car.id, -1, prop.x, car.y + car.spec.hy, prop.z, force, 'prop', i);
 };
 
-export function collideWorld(car: CarState, world: World, broken: Set<number>, out: Impact[]): void {
+const NO_WALLS: readonly Wall[] = [];
+
+/** `closed` are walls that stand only for this car: the road closures of the race it is in. */
+export function collideWorld(
+  car: CarState,
+  world: World,
+  broken: Set<number>,
+  out: Impact[],
+  closed: readonly Wall[] = NO_WALLS,
+): void {
   const landing = takeLanding(car);
   if (landing > 0) report(out, car.id, -1, car.x, car.y, car.z, landing, 'land', -1);
 
@@ -286,12 +295,20 @@ export function collideWorld(car: CarState, world: World, broken: Set<number>, o
   highY = car.y + Math.max(1, hy * 2);
   wallCount = 0;
   // query wide enough to cover the path since the last resolved position
-  world.walls(
-    (car.x + refX) / 2,
-    (car.z + refZ) / 2,
-    radius + 0.5 + Math.hypot(car.x - refX, car.z - refZ) / 2,
-    collectWall,
-  );
+  const qx = (car.x + refX) / 2;
+  const qz = (car.z + refZ) / 2;
+  const reach = radius + 0.5 + Math.hypot(car.x - refX, car.z - refZ) / 2;
+  world.walls(qx, qz, reach, collectWall);
+  for (let i = 0; i < closed.length; i++) {
+    const w = closed[i]!;
+    if (
+      Math.min(w.ax, w.bx) < qx + reach &&
+      Math.max(w.ax, w.bx) > qx - reach &&
+      Math.min(w.az, w.bz) < qz + reach &&
+      Math.max(w.az, w.bz) > qz - reach
+    )
+      collectWall(w);
+  }
 
   memo.quiet--;
   if (wallCount > 0) {
