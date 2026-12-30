@@ -224,7 +224,9 @@ export class Garage {
     const title = req.mode === 'title';
     let yaw = title ? 0.72 + Math.sin(time * 0.07) * 0.55 : (req.yaw ?? 0.7 + time * 0.07);
     const pitch = title ? 0.075 + Math.sin(time * 0.05) * 0.03 : clamp(req.pitch ?? 0.16, 0.02, 0.9);
-    const dist = ((title ? 6.6 : 7.2) * size) / clamp(req.zoom ?? 1, 0.5, 2.2);
+    // on a phone the menus take both sides: a smaller car, in the gap between them (same limit as the style sheet)
+    const phone = !title && window.innerHeight <= 560;
+    const dist = ((title ? 6.6 : phone ? 10 : 7.2) * size) / clamp(req.zoom ?? 1, 0.5, 2.2);
     if (cut) {
       this.yaw = yaw;
       this.pitch = pitch;
@@ -248,7 +250,7 @@ export class Garage {
     // shift the picture, not the orbit, so dragging still turns about the car.
     // three sets cam.aspect from the full size given here, so it has to have the screen's shape.
     const w = 1000 * cam.aspect;
-    cam.setViewOffset(w, 1000, w * (title ? -0.15 : -0.11), title ? -20 : 0, w, 1000);
+    cam.setViewOffset(w, 1000, w * (title ? -0.15 : phone ? -0.01 : -0.11), title ? -20 : 0, w, 1000);
     cam.updateMatrixWorld();
   }
 

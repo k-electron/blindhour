@@ -881,7 +881,11 @@
 /* ---------- garage & dealer ---------- */
 .screen-garage.scrim-left,
 .screen-dealer.scrim-left {
-  background: linear-gradient(90deg, rgba(7, 7, 11, 0.95), rgba(9, 7, 17, 0.82) 30%, rgba(9, 7, 17, 0) 55%);
+  /* the bands top and bottom keep the light tubes and the floor ring from drowning the text */
+  background:
+    linear-gradient(180deg, rgba(7, 7, 11, 0.88), rgba(7, 7, 11, 0.7) 5.5rem, rgba(7, 7, 11, 0) 9rem),
+    linear-gradient(0deg, rgba(7, 7, 11, 0.8), rgba(7, 7, 11, 0) 5rem),
+    linear-gradient(90deg, rgba(7, 7, 11, 0.95), rgba(9, 7, 17, 0.82) 30%, rgba(9, 7, 17, 0) 55%);
 }
 .garage {
   flex: 1;
@@ -1324,7 +1328,9 @@
   }
   .screen-garage.scrim-left,
   .screen-dealer.scrim-left {
-    background: linear-gradient(90deg, rgba(7, 7, 11, 0.96), rgba(9, 7, 17, 0.84) 40%, rgba(9, 7, 17, 0) 66%);
+    background:
+      linear-gradient(180deg, rgba(7, 7, 11, 0.8), rgba(7, 7, 11, 0) 5rem),
+      linear-gradient(90deg, rgba(7, 7, 11, 0.96), rgba(9, 7, 17, 0.84) 34%, rgba(9, 7, 17, 0) 44%);
   }
   .slot {
     min-height: 44px;
